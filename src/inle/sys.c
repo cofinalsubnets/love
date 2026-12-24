@@ -789,6 +789,11 @@ static long k_term_ioctl(struct k_proc *p, int kf, unsigned long q, void *arg) {
    if (f < 0) return f;
    if (q == 21519) *(int*) arg = f ? (int) f : (int) pid;
    return 0; }
+  if (q == 0x80045430 || q == 0x40045431) {          // TIOCGPTN, TIOCSPTLCK: a /dev/ptmx master's
+   int n;
+   if (k_pty_side(kf, &n) != 1 || n < 0) return -ENOTTY;
+   if (!arg) return -EFAULT;
+   return q == 0x80045430 ? (*(int*) arg = n, 0) : k_pty_lock(kf, *(int const*) arg != 0); }
   long r = k_fd_term(kf, -1, &raw, &rows, &cols);
   if (r) return r;
   if (p && (q == 21520 || (21506 <= q && q <= 21508)) && (r = k_proc_bg(p, kf, SIGTTOU))) return r;
@@ -1067,6 +1072,9 @@ long k_proc_call(long pid, long n, long a, long b, long c, long d, long e, long 
      if ((side == 1 || side == 2) && !k_fd_fifo_met((int) r, g)) {
       if (side == 2 && c & O_NONBLOCK) return k_fd_close((int) r), -ENXIO;
       if (!(c & O_NONBLOCK)) return p->pend = (int) r, p->pgen = g, K_RESTART; } }
+    // a session leader with no terminal takes a pty's slave it opens, as linux's open does
+    if (n == NR_openat && r >= 0 && !(c & O_NOCTTY) && k_pty_side((int) r, NULL) == 2 && p->sid == p->pid && p->ctty < 0)
+     (void) k_proc_ctty(p, r, false);
     if (n == NR_openat && r >= 0 && (r = k_pfd_put(p, r, 0, c & O_CLOEXEC)) >= 0)
      k_pbit(p->nb, r, c & O_NONBLOCK);
     return r; } }

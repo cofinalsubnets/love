@@ -256,11 +256,14 @@ listen() {
     q=$(readlink -f "$p")
     [ "$(cat /sys/class/tty/${q##*/}/type 2>/dev/null)" = 0 ] && continue
     stty -F "$p" 115200 cs8 -cstopb -parenb raw -echo -crtscts clocal 2>/dev/null || continue
-    n=$((n + 1)); timeout 12 cat "$p" > "got.$n" & pids="$pids $!"
+    n=$((n + 1)); timeout 12 cat "$p" >> "got.$n" & pids="$pids $!"
   done
 }
 listen
 sleep 1
+# an image already on the board greets the first host to open its console: that is the old
+# image's word, not the new one's, so what came before the run is dropped
+for f in got.*; do [ -f "$f" ] && : > "$f"; done
 if [ -n "$ram" ]; then
   sram > reset.log 2>&1 || { tail -5 reset.log; echo "the sram run failed"; exit 1; }
 else

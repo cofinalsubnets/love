@@ -19,10 +19,10 @@
                          bx {s}
                          (settty m r c,
                           [bx m <md () (hname-of argv)]))))
- ; a program's name, or love's verb when it is love
+ ; a program's name, or love's verb when it is love (inle's love is /proc/self/exe)
  (hname-of argv) (: b (: w <argv k (: (go i) (? (i < 0) 0 (w i = 47) (i + 1) (go (i - 1))) (go (#w - 1)))
                          (snip w k #w))
-                     (b = "love" && two? >argv ? <>argv b))
+                     ((b = "love" || <argv = "/proc/self/exe") && two? >argv ? <>argv b))
 
  ; a queue that fills stops the feed, and the rest goes in once the replies are
  ; said; the first drain tells the screen its replies are heard

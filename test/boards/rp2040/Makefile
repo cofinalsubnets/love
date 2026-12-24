@@ -24,7 +24,7 @@ pobjs = $(R)/$(o)/boot2.o $(R)/$(o)/rp2040.o $(R)/$(o)/probe.o $(R)/$(o)/usb.o $
 
 .PHONY: objs bin
 default: bin
-bin: $(R)/$(o)/love.bin $(R)/$(o)/love-ram.bin $(R)/$(o)/probe.uf2
+bin: $(R)/$(o)/love.bin $(R)/$(o)/love-ram.bin $(R)/$(o)/probe.uf2 $(R)/$(o)/probe-ram.pkt
 objs: $(objs) $(pobjs)
 
 $(eval $(call p_obj,main,test/boards/rp2040/main.c,main.c rp2040.h ../battery1.h $(S)/inle/bput.h $(mc),$(rp_cc)))
@@ -41,6 +41,7 @@ $(R)/$(o)/boot2.o: boot2.bin
 # the link is ours: rlink.l drives holo's ldbare32 with the Pico's flash map, in place of
 # arm-none-eabi-ld + rp2040.lds. Nothing but our own objects is named on the line.
 $(eval $(call p_link,rlink,../boardld.l))
+$(eval $(call p_link,plink,../boardld.l))
 $(eval $(p_ocopy))
 
 # Flash R|X, SRAM R|W: rlink.l asserts the first and the sections answer for the second.
@@ -89,9 +90,9 @@ $(R)/$(o)/love-ram.bin: $(R)/$(o)/love-ram.elf $(R)/$(o)/ocopy.l
 	@cd $(R) && out/love $(o)/ocopy.l -O binary $(o)/love-ram.elf $(o)/love-ram.bin
 	$(call p_ramchk,$(R)/$(o)/love-ram.bin,0x20042000,0x20020000)
 
-$(R)/$(o)/probe.elf: $(pobjs) $(R)/$(o)/rlink.l $(lv)
+$(R)/$(o)/probe.elf: $(pobjs) $(R)/$(o)/plink.l $(lv)
 	@echo HOLO	$@
-	@cd $(R) && out/love $(o)/rlink.l $(o)/probe.elf $(pobjs:$(R)/%=%)
+	@cd $(R) && out/love $(o)/plink.l $(o)/probe.elf $(pobjs:$(R)/%=%)
 	$(call rp_elf,probe.elf)
 
 $(R)/$(o)/probe.bin: $(R)/$(o)/probe.elf $(R)/$(o)/ocopy.l
@@ -103,3 +104,21 @@ $(R)/$(o)/probe.bin: $(R)/$(o)/probe.elf $(R)/$(o)/ocopy.l
 $(R)/$(o)/probe.uf2: $(R)/$(o)/probe.bin $(S)/tools/uf2.l $(lv)
 	@echo LOVE	$@
 	@cd $(R) && out/love src/tools/uf2.l $(o)/probe.bin $(o)/probe.uf2 0x10000000 0xE48BFF56
+
+# the probe for sram, and what a probe's loader takes of it: 'L', the length, the bytes, their
+# sum, each word little-endian, the bytes below the flash probe's ram at 0x20020000
+$(R)/$(o)/probe-ram.elf: $(filter-out %/boot2.o,$(pobjs)) $(R)/$(o)/plink.l $(lv)
+	@echo HOLO	$@
+	@cd $(R) && out/love $(o)/plink.l -ram $(o)/probe-ram.elf $(filter-out %/boot2.o,$(pobjs:$(R)/%=%))
+
+$(R)/$(o)/probe-ram.bin: $(R)/$(o)/probe-ram.elf $(R)/$(o)/ocopy.l
+	@echo LOVE	$@
+	@cd $(R) && out/love $(o)/ocopy.l -O binary $(o)/probe-ram.elf $(o)/probe-ram.bin
+	$(call p_ramchk,$(R)/$(o)/probe-ram.bin,0x20042000,0x20020000)
+
+$(R)/$(o)/probe-ram.pkt: $(R)/$(o)/probe-ram.bin
+	@python3 -c "import struct; b=open('$(R)/$(o)/probe-ram.bin','rb').read(); \
+	  open('$(R)/$(o)/probe-ram.pkt','wb').write(b'L'+struct.pack('<I',len(b))+b+struct.pack('<I',sum(b)&0xFFFFFFFF)); \
+	  ok = 0x20000000+len(b) <= 0x20020000; \
+	  print('ram packet: %d bytes for sram, %d room --'%(len(b),0x20000), 'ok' if ok else 'BAD'); \
+	  exit(0 if ok else 1)" || { rm -f $(R)/$(o)/probe-ram.pkt; echo "FAIL ram packet"; exit 1; }

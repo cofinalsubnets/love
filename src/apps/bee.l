@@ -591,14 +591,27 @@
                ln (filter (\ l (q-row? l && <(words l) = r)) (lines text))
                n (? (two? ln) (q-note <ln) "")
                ; a rerun after a split: the lanes named run again, and the ones the last gate passed stand
-               ls (? (two? only) (filter (!= "test_slow") only) all)
+               ls0 (? (two? only) (filter (!= "test_slow") only) all)
                ; a by-name lane never stands on an old pass: it shows only where this run's list ran it
                byname (cite 'lanemap 'lanes-byname)
-               stood (? (two? only) (filter (\ l (!(elem l ls) && l != "test_slow" && !(elem l byname)))
-                                            (map cap (filter (\ y (y 1 = "0")) (gate-was n)))) ())
+               ; a pass stands only where the change from its head to this one owes that lane nothing, and
+               ; a lane the change from the last gated head owes, passed or not, runs again here
+               lg (? (two? only) (gate-last (slurp-file (cite 'path 'rundir 0 + "/lanes.tsv")) q r n) ["" ()])
+               ph (? (0 < #<lg) (git-sha <lg) "")
+               passed (filter (\ y (y 0 != "test_slow" && !(elem (y 0) byname))) (lg 1))
+               ; each head's change to this one: the lanes it owes, 1 for a head that is no commit here
+               (owes x) (git-sha x @ s (? (#s = 0) 1 (s = h) () (map cap (lanes-plan-of s h))))
+               pd (foldl (\ t x (pin t x (owes x))) {} (q-uniq (<lg . map (\ y (y 1)) passed)))
+               (owed? l x) (pd x @ o (o = 1 || elem l o))
+               (again? l) (filter (\ y (<y = l)) passed @ y (two? y ? (owed? l (y 0 1)) (0 < #<lg && owed? l <lg)))
+               again (filter (\ l (!(elem l ls0) && again? l)) (q-uniq (map cap passed + all)))
+               ls (ls0 + again)
+               stood (filter (\ l !(elem l ls)) (map cap passed))
                held (filter (\ l !(elem l ls)) (lanes-held-of b h))
                _ (gate-say ("row \(r) at \(h) from \(b): " + join " " (ls + ["test_slow"])
                             + (two? stood ? (", standing: " + join " " stood) "")
+                            + (two? again ? (", again for the change: " + join " " again) "")
+                            + (0 < #<lg && #ph = 0 ? ("; the last gated head " + <lg + " is no commit here") "")
                             + (two? held ? ("; by name, unrun: " + join " " held) "")))
                ; the lanes write to this log as they run
                p (spawnio ([bee-self "bee" "--lock" "--heavy" "--out" (dir + "/out") "--" "sh" "test/gate/lanes.sh"
@@ -633,6 +646,7 @@
                      + (two? backs ? (" | back here: " + join " " (map (\ y (<y + "<" + y 3)) backs)) "")
                      + ((ok || two? reds) ? "" (" lanes.sh=" + show rc))
                      + (two? stood ? (" | stood: " + join " " stood) "")
+                     + (two? again ? (" | ran again: " + join " " again) "")
                      + (two? reds ? (" | red: " + said) "")
                      + (two? held ? (" | by name, unrun: " + join " " held) ""))
                w (queue-row1 {"queue" q "state" (ok ? "green" "waiting") "row" r "note" note})
@@ -673,6 +687,18 @@
          e (find s " | " 0)
          (map (\ w (: i (find w "=" 0) j (find w "@" 0) [(snip w 0 i) (snip w (i + 1) (j < 0 ? #w j))]))
               (filter (\ w (0 < find w "=" 0)) (words (e < 0 ? s (snip s 0 e))))))
+     ; [head [[lane head] ..]] a rerun stands on: the head of lanes.tsv's latest line for queue q and row
+     ; r, and each lane whose latest line there passed, with that line's head, in the order they first ran;
+     ; with no line, the note's gate trailer, every lane at its head
+     (gate-last log q r n)
+      (: rs (filter (\ f (#f = 9 && f 1 = q && f 2 = r)) (map (cite 'kore 'usplit 9) (string? log ? (lines log) ())))
+         (? (two? rs)
+            (: lw (foldl (\ t f (pin t (f 5) f)) {} rs)
+               [(<(rev rs) 4) (map (\ l [l (lw l 4)]) (filter (\ l (lw l 6 = "0")) (q-uniq (map (\ f (f 5)) rs))))])
+            (: k (find n " | gate " 0)
+               s (? (0 <= k) (snip n (k + 8) #n) (starts? n "gate ") (snip n 5 #n) "")
+               c (find s ":" 0) hd (c < 0 ? "" (snip s 0 c))
+               [hd (map (\ y [<y hd]) (filter (\ y (y 1 = "0")) (gate-was n)))])))
      (git-tree x) (git1 ("rev-parse --verify -q " + sh-quote "\(x)^{tree}"))
      ; the base line a new queue starts from: the branch it is named for, at its sha
      (q-base-of q)

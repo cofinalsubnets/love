@@ -17,6 +17,11 @@
 //   'P'            the wiring: four bytes of the three lines' levels (bit 0 swclk, 1 nrst, 2 swdio),
 //                  all pulled up, all pulled down, then swclk and then swdio driven low with
 //                  the others pulled up. nrst is never driven; every line is let go after
+//   'L' n32 bytes sum32  an image for sram's base, below the probe's own ram: answers 'g' and
+//                  runs it, entered through its reset word, or 'x' (too long, summed wrong, half
+//                  a second's silence inside it, no sram entry, or no room under this probe).
+//                  the rp2040's only
+//   'U'            the rom's usb boot, its drive and picoboot: answers nothing
 // beside it a second usb port is a serial adapter: uart0 on gp0 tx and gp1 rx (the xiao's d6
 // d7) at the line coding the host sets on that port, its bytes both ways between commands
 #include <stdint.h>
@@ -43,6 +48,7 @@ int usb_uart_ready(void);
 int usb_uart_getc(void);
 void usb_uart_putc(int c);
 void usb_uart_push(void);
+void usb_off(void);
 #ifdef RP2350
 void serial_putc(int c) { usb_putc(c); }   // rp2350.c's fault report, out the usb port
 #endif
@@ -198,6 +204,51 @@ static void put32(uint32_t v) { for (uint32_t i = 0; i < 4; i++) usb_putc((int) 
 
 static void puts_(char const *s) { for (; *s; s++) usb_putc(*s); }
 
+#ifndef RP2350
+extern uint8_t __data_start__[];
+extern void *const vectors[];
+enum { sram = 0x20000000u, sram_top = 0x20042000u };
+
+// a byte, or -1 after half a second's silence
+static int tget(struct probe *p) {
+  uint32_t const t = clock_ms();
+  bridge(p);
+  while (!usb_rx_ready()) {
+    if (clock_ms() - t > 500u) return -1;
+    usb_poll(), bridge(p); }
+  return usb_getc(); }
+
+static uint32_t tget32(struct probe *p, int *quiet) {
+  uint32_t v = 0;
+  for (uint32_t i = 0; i < 4; i++) { int const c = *quiet ? -1 : tget(p); if (c < 0) *quiet = 1; v |= (uint32_t) (c & 0xFF) << 8 * i; }
+  return v; }
+
+// the room is sram's base up to this probe's own ram, or its code when that is in sram too. the
+// probe takes no interrupts, so the image needs only the usb let go: its crt0 moves the vectors
+static void load(struct probe *p) {
+  uint8_t *const at = (uint8_t *) sram;
+  uintptr_t const code = (uintptr_t) vectors, data = (uintptr_t) __data_start__;
+  uint32_t const room = (uint32_t) ((code >> 28 == 2u && code < data ? code : data) - sram);
+  int quiet = 0;
+  uint32_t const n = tget32(p, &quiet);
+  uint32_t sum = 0;
+  for (uint32_t i = 0; i < n && !quiet; i++) {
+    int const c = tget(p);
+    if (c < 0) { quiet = 1; break; }
+    if (i < room) at[i] = (uint8_t) c;
+    sum += (uint32_t) c; }
+  uint32_t const want = tget32(p, &quiet);
+  uint32_t const *const v = (uint32_t const *) at;
+  if (quiet || n > room || n < 8u || want != sum || v[0] <= sram || v[0] > sram_top || !(v[1] & 1u)
+      || v[1] <= sram || v[1] >= sram + n) { usb_putc('x'); return; }
+  usb_putc('g');
+  usb_flush();
+  for (uint32_t t = clock_ms(); clock_ms() - t < 20u; ) usb_poll();   // the 'g' out
+  usb_off();
+  for (uint32_t t = clock_ms(); clock_ms() - t < 20u; ) {}            // the host sees it go
+  ((void (*)(void)) (uintptr_t) v[1])(); }
+#endif
+
 int main(void) {
   struct probe p = { 0, 0, 0, 0 };
   unsigned const pins[3] = { swclk, nrst, swdio };
@@ -238,4 +289,8 @@ int main(void) {
     else if (c == 'E') p.stop = 0, usb_putc('e');
     else if (c == 'I') puts_("lovswd1\n");
     else if (c == 'P') wiring(&p);
+#ifndef RP2350
+    else if (c == 'L') load(&p);
+#endif
+    else if (c == 'U') usb_flush(), rom_bootsel();
     else usb_putc('?'); } }

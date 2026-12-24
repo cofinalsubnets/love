@@ -40,7 +40,24 @@ static bool k_img(char const *p, uintptr_t n) { return n == sizeof k_pimg - 1 &&
 static char const k_pinitrd[] = "proc/initrd";
 // null is the table's empty slot, zero that slot with a read door: entries only for stat and dents
 static char const k_dnull[] = "dev/null", k_dzero[] = "dev/zero", k_durandom[] = "dev/urandom",
-                  k_decm[] = "dev/ecm", k_dhci[] = "dev/hci";
+                  k_decm[] = "dev/ecm", k_dhci[] = "dev/hci", k_dptmx[] = "dev/ptmx", k_dpts[] = "dev/pts";
+// dev/pts/N -> N, else -1
+static int k_pts_num(char const *p, uintptr_t n) {
+  uintptr_t const pre = sizeof k_dpts;            // "dev/pts/"
+  if (n <= pre || n > pre + 2 || memcmp(p, k_dpts, pre - 1) || p[pre - 1] != '/') return -1;
+  int v = 0;
+  for (uintptr_t i = pre; i < n; i++) {
+    if (p[i] < '0' || p[i] > '9' || (i == pre && p[i] == '0' && n > pre + 1)) return -1;
+    v = v * 10 + (p[i] - '0'); }
+  return v; }
+// ..and back: dev/pts/N into b, its length
+static uintptr_t k_pts_path(char *b, int v) {
+  memcpy(b, k_dpts, sizeof k_dpts - 1);
+  uintptr_t k = sizeof k_dpts - 1;
+  b[k++] = '/';
+  if (v >= 10) b[k++] = (char) ('0' + v / 10);
+  b[k++] = (char) ('0' + v % 10);
+  return k; }
 // 0 neither, 1 null, 2 zero, 3 urandom, 4 ecm, 5 hci
 static int k_dev_slot(char const *p, uintptr_t n) {
   if (n == sizeof k_dnull - 1 && !memcmp(p, k_dnull, n)) return 1;
@@ -105,7 +122,7 @@ static intptr_t k_hosted(char const *cp, uintptr_t cn) {
 
 // a move or a removal leaves these be: a special row, and every directory above one
 static char const *const k_pins[] = { k_vtfg, k_vtbg, k_vtscale, k_vtfont, k_vtkbd, k_plift,
-                                      k_pmem, k_pcmd, k_pself, k_pboard, k_dnull, k_dzero, k_durandom, k_decm, k_mnt };
+                                      k_pmem, k_pcmd, k_pself, k_pboard, k_dnull, k_dzero, k_durandom, k_decm, k_dptmx, k_dpts, k_mnt };
 // one entry per baked row, growing with create and mkdir. the cwd is canonical ("" the root)
 static struct vfs k_fs = { .cwd = "home", .cwd_n = 4, .ro = k_tree, .pins = k_pins,
                            .npins = countof(k_pins), .grab = k_grab, .drop = k_drop, .now = k_clock_ms };
@@ -158,6 +175,7 @@ static bool k_fs_init(void) {
     { k_dnull, NULL, 0666, false }, { k_dzero, NULL, 0666, false },   // always empty (k_dev_slot)
     { k_durandom, NULL, 0444, false },
     { k_decm, NULL, 0666, false }, { k_dhci, NULL, 0666, false },
+    { k_dptmx, NULL, 0020666, false }, { k_dpts, NULL, 0755, true },   // ptys (kfd.c's k_fd_ptmx)
     { k_pboard, NULL, 0444, false },                                   // filled at each open
     { "usr/bin", NULL, 0755, true },
     { k_vtscale, NULL, 0644, false },                                  // the glyph scale
@@ -517,6 +535,9 @@ love_noinline int k_fs_open(char const *p, uintptr_t pn, char m) {
   // the ramfs reads no mode bits: 0444 is a label, and this the refusal
   if ((k_proc_slot(cp, (uintptr_t) cn) || k_img(cp, (uintptr_t) cn)) && m != 'r') return -EROFS;
   if (!cn) return -EISDIR;                       // the root is a directory
+  if (cn == (intptr_t) sizeof k_dptmx - 1 && !memcmp(cp, k_dptmx, (uintptr_t) cn)) return (int) k_fd_ptmx();
+  { int pn_ = k_pts_num(cp, (uintptr_t) cn);
+    if (pn_ >= 0) return (int) k_fd_pts((unsigned) pn_); }
   { int dv = k_dev_slot(cp, (uintptr_t) cn);     // no handle, no bytes, no entry
     if (dv) {
       int dfd = k_fd_free();
@@ -597,6 +618,9 @@ love_noinline int k_fs_stat(char const *p, uintptr_t pn, struct k_st *st, bool f
     int e = k_host_stat(cp + ho, (uintptr_t) (cn - ho), r);
     if (!e) *st = (struct k_st) { r[0], r[1], r[2], k_path_ino(cp + ho, (uintptr_t) (cn - ho)), k_dev_host, r[1] };
     return e; }
+  int tn = k_pts_num(cp, (uintptr_t) cn);           // a live pty's slave, as its fstat answers
+  if (tn >= 0 && k_pts_live((unsigned) tn))
+    return *st = (struct k_st) { 0, 0, 0020620, k_path_ino(cp, (uintptr_t) cn), k_dev_con, 0 }, 0;
   int i = vfs_find(&k_fs, cp, (uintptr_t) cn);
   uintptr_t kid;
   // lstat: the link itself, sized by its target as stat(2) has it
@@ -745,6 +769,7 @@ long k_fd_dents(int fd, void *buf, long cap) {
 long k_fd_stat(int fd, struct k_st *st) {
   if (!k_row_live(fd)) return -EBADF;
   struct k_source *s = k_source(fd);
+  int pn;
   *st = (struct k_st) { 0, 0, 0, 1, k_dev_con, 0 };
   int i = s->readn == ram_readn ? ((struct k_fh*) s->state)->i
         : s->close == fifo_close ? ((struct k_fifo*) s->state)->i : -1;
@@ -773,6 +798,12 @@ long k_fd_stat(int fd, struct k_st *st) {
     uintptr_t kid;
     if (vfs_kids(&k_fs, h->p, h->pn, &kid) && kid > st->ms) st->ms = kid;
     st->ino = k_ino(h->p, h->pn), st->dev = k_dev_ram; }
+  else if (k_pty_side(fd, &pn) == 2 && pn >= 0) {   // /dev/pts/N, the inode its path's
+    char b[12];
+    uintptr_t bn = k_pts_path(b, pn);
+    st->mode = 0020620, st->ino = k_path_ino(b, bn); }
+  else if (k_pty_side(fd, &pn) == 1 && pn >= 0)
+    st->mode = 0020666, st->ino = k_ino(k_dptmx, sizeof k_dptmx - 1);
   else st->mode = 0020000 | 0620;               // the console twins: a character device
   if (!st->ams) st->ams = st->ms;
   return 0; }
@@ -793,6 +824,9 @@ long k_fd_name(int fd, char *b, uintptr_t n) {
   else if (s->close == k_hdir_close) p = ((struct k_hd*) s->state)->p, pn = ((struct k_hd*) s->state)->pn;
   else if (s->readn == pipe_readn || s->writen == pipe_writen) tag = "pipe:[";
   else if (s->readn == host_readn) tag = "host:[";
+  int tn, side = k_pty_side(fd, &tn);
+  if (side == 2 && tn >= 0) pn = k_pts_path(t, tn), p = t;
+  else if (side == 1 && tn >= 0) p = k_dptmx, pn = sizeof k_dptmx - 1;
   if (p) { if (n) b[k++] = '/'; }               // a canonical path drops its leading slash
   else if (tag) {
     char d[12]; int m = 0;

@@ -29,7 +29,8 @@
  * span refused, and a signal ending a sleep early, its rest told; `unix` asks what a shell
  * asks: root's ids and no group, a umask kept, the limits, a real timer's SIGALRM, a script
  * run by its `#!` reader and a file with none refused, /dev/fd's names as links to what each
- * fd holds, access as root's, inodes and the read and write times as linux keeps them, love's
+ * fd holds, access as root's, inodes and the read and write times as linux keeps them, a pty
+ * from /dev/ptmx and its slave under /dev/pts, love's
  * verbs in /usr/bin, and a passwd naming root; `fds` holds an fd as high as the limit says, 1023, and none past it:
  * F_DUPFD from a floor, close-on-exec and nonblocking up there, select across them, and an
  * exec (`fdx`) keeping 255 and closing 1023; `daemon F` ends at once, its child writing F a
@@ -619,6 +620,35 @@ int main(int argc, char **argv) {
     if (i1 < 0 || read(i1, b, 3) != 3 || close(i1) || stat("/tmp/c/i1", &s2)) bad |= 1 << 20;
     if (s2.st_atim.tv_sec < s2.st_mtim.tv_sec || (s2.st_atim.tv_sec == s2.st_mtim.tv_sec && s2.st_atim.tv_nsec < s2.st_mtim.tv_nsec)) bad |= 1 << 20;
     if (utimensat(AT_FDCWD, "/tmp/c/i1", tt, 0) || stat("/tmp/c/i1", &s3) || s3.st_atim.tv_sec != 1000 || s3.st_mtim.tv_sec != s2.st_mtim.tv_sec) bad |= 1 << 20;
+    // ptys: /dev/ptmx's master, its slave locked till unlockpt and then /dev/pts/N; the line
+    // discipline between them, the slave's name and inode, a size set on the master, and a
+    // new session taking the slave as its terminal; the name gone with the master
+    int pm = posix_openpt(O_RDWR | O_NOCTTY), ps = -1;
+    char const *sn = pm < 0 ? NULL : ptsname(pm);
+    char pnm[64];
+    if (pm < 0 || !sn || strncmp(sn, "/dev/pts/", 9) || grantpt(pm)) bad |= 1 << 21;
+    else {
+      strcpy(pnm, sn);
+      if (open(pnm, O_RDWR | O_NOCTTY) >= 0 || errno != EIO) bad |= 1 << 21;
+      if (unlockpt(pm) || (ps = open(pnm, O_RDWR | O_NOCTTY)) < 0) bad |= 1 << 21;
+      if (ps >= 0) {
+        char nb[64];
+        struct winsize w = { 30, 100, 0, 0 }, w2;
+        if (!isatty(ps) || !isatty(pm) || ttyname_r(ps, nb, sizeof nb) || strcmp(nb, pnm)) bad |= 1 << 21;
+        if (stat(pnm, &s1) || fstat(ps, &s2) || s1.st_ino != s2.st_ino || !S_ISCHR(s1.st_mode)) bad |= 1 << 21;
+        if (write(pm, "hi\n", 3) != 3 || read(ps, b, sizeof b) != 3 || memcmp(b, "hi\n", 3)) bad |= 1 << 21;
+        if (read(pm, b, 4) != 4 || memcmp(b, "hi\r\n", 4)) bad |= 1 << 21;          // the echo
+        if (write(ps, "x\n", 2) != 2 || read(pm, b, 3) != 3 || memcmp(b, "x\r\n", 3)) bad |= 1 << 21;
+        if (ioctl(pm, TIOCSWINSZ, &w) || ioctl(ps, TIOCGWINSZ, &w2) || w2.ws_row != 30 || w2.ws_col != 100) bad |= 1 << 21;
+        pid_t k = fork();
+        if (!k) {
+          int t = setsid() < 0 ? -1 : open(pnm, O_RDWR);
+          _exit(t < 0 || tcgetpgrp(t) != getpid() || open("/dev/tty", O_RDWR) < 0); }
+        int st;
+        if (k < 0 || waitpid(k, &st, 0) != k || !WIFEXITED(st) || WEXITSTATUS(st)) bad |= 1 << 21;
+        close(ps); }
+      close(pm);
+      if (!stat(pnm, &s1) || errno != ENOENT) bad |= 1 << 21; }
     umask(077);
     if (mkdir("/tmp/c/um", 0777) || stat("/tmp/c/um", &ss) || (ss.st_mode & 0777) != 0700) bad |= 1 << 14;
     umask(022);
