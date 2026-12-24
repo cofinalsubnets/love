@@ -487,7 +487,7 @@
                    (go 0 0))
    (tarc-copy e) (foldl (c \ k \ pin c k (e k)) {} (keys e))
 
-   ; --- the long listing: GNU's columns, UTC ---
+   ; --- the long listing: GNU's columns, in kore's zone where kore is there ---
    (tarc-p2 v) (v < 10 ? ("0" + show v) (show v))
    (tarc-civil z)                      ; days since 1970 -> (y m d)
     (: z2 (z + 719468)
@@ -499,7 +499,8 @@
        d (doy - (153 * mp + 2) // 5 + 1)
        m (mp < 10 ? (mp + 3) (mp - 9))
        [(yoe + era * 400 + (m <= 2 ? 1 0)) m d])
-   (tarc-date s) (: c (tarc-civil (s // 86400)) r (s % 86400)
+   (tarc-zone _) (cite 'kore 'tz-zone @ z (z ? (z 0) (_ \ [0])))
+   (tarc-date zf s) (: l (s + <(zf s)) q (l // 86400) d (l < q * 86400 ? (q - 1) q) c (tarc-civil d) r (l - d * 86400)
                     (show <c + "-" + tarc-p2 <>c + "-" + tarc-p2 <>>c + " "
                      + tarc-p2 (r // 3600) + ":" + tarc-p2 (r % 3600 // 60)))
    (tarc-perm e)
@@ -509,13 +510,13 @@
         + bit 256 "r" + bit 128 "w" + bit 64 "x" + bit 32 "r" + bit 16 "w" + bit 8 "x"
         + bit 4 "r" + bit 2 "w" + bit 1 "x"))
    (tarc-lpad w s) (w <= #s ? s (tarc-lpad w (" " + s)))
-   (tarc-longline e)
+   (tarc-longline zf e)
     (: un (tar-get e 'uname "") gn (tar-get e 'gname "")
        og ((#un ? un (show (tar-get e 'uid 0))) + "/" + (#gn ? gn (show (tar-get e 'gid 0))))
        sz (show (tar-get e 'kind 'file = 'file ? (tar-get e 'size #(tar-get e 'body "")) 0))
        nom (tar-get e 'nom "")
        (tarc-perm e + " " + og + " " + tarc-lpad (18 - #og) sz + " "
-        + tarc-date (tar-get e 'mtime 0) + " " + nom
+        + tarc-date zf (tar-get e 'mtime 0) + " " + nom
         + (tar-get e 'kind 'file @ 'link (" -> " + tar-get e 'to "") 'hard (" link to " + tar-get e 'to "") "")))
 
    ; --- the three modes ---
@@ -600,9 +601,9 @@
         tarc-end t sf w,
         (peep t 'bad 0 ? 2 0)))
    (tarc-t t)
-    (: sf (tarc-src t)   src <sf   want (tarc-want t)
+    (: sf (tarc-src t)   src <sf   want (tarc-want t)   zf (tarc-zone 0)
        w (tar-walk src (e \ b \ (want e @ r
-                                   (two? r && say out ((peep t 'v 0 ? (tarc-longline <>r) (tar-get <>r 'nom "")) + "\n"),
+                                   (two? r && say out ((peep t 'v 0 ? (tarc-longline zf <>r) (tar-get <>r 'nom "")) + "\n"),
                                     1))))
        (flush out,
         tarc-end t sf w,

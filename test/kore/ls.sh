@@ -1,6 +1,6 @@
 #!/bin/sh
 # test/kore/ls.sh -- kore's ls against gnu's, byte for byte, over a flag matrix.
-# TZ=UTC and LC_ALL=C on both sides (ours keeps no zones). the tree is built here, so no acl
+# TZ=UTC and LC_ALL=C on both sides, then the long rows again in other zones. the tree is built here, so no acl
 # or selinux mark moves gnu's mode column. grid rows set COLUMNS on both sides (no terminal
 # to ask); TABSIZE unset, ours and gnu's default both 8
 set -u
@@ -65,6 +65,13 @@ try -l "$t/a" "$t/sub"
 try -l "$t/empty"
 # the old file: its date column takes the year form
 try -l "$t/old"
+# ..and in zones either side of utc, summer time and half hours: the date column is local
+touch -d '2019-07-04 23:30:00' "$w/sum"; touch -d '1969-12-31 20:15:00' "$w/neg"
+for z in America/New_York Asia/Kolkata JST-9 EST5 XYZ3:30; do
+  case $z in */*) [ -f "/usr/share/zoneinfo/$z" ] || continue ;; esac
+  TZ=$z; try -l "$t"; try -l "$t/old" "$w/sum" "$w/neg"; try -lu "$t/old"
+done
+TZ=UTC
 # what is not there
 try "$w/nope"
 try -l "$t/a" "$w/nope"

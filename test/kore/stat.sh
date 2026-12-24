@@ -2,7 +2,7 @@
 # test/kore/stat.sh -- stat, du, date, id, mktemp, chown
 . "$(dirname "$0")/common.sh"
 
-# our stat's %y is utc only, so gnu is told TZ=UTC too
+# both sides in one zone; the zones themselves are asked further down
 export TZ=UTC
 dt=$ho/.kore-dt
 rm -rf "$dt"; mkdir -p "$dt/a/b" "$dt/c"
@@ -54,6 +54,14 @@ qd=$ho/.kore-q; rm -rf "$qd"; mkdir -p "$qd"   # outside $dt: du walks that tree
 ln -sf "sq'ote" "$qd/lkq"
 i=0
 for n in "$qd"/*; do i=$((i + 1)); both "stat %N q$i" stat -c '%N' "$n"; done
+# the times are the zone's, its offset spelled, before 1970 too
+touch -d '2019-07-04 23:30:00.5' "$dt/zs"; touch -d '1969-12-31 20:15:00' "$dt/zn"
+for z in America/New_York Asia/Kolkata JST-9 EST5 XYZ3:30; do
+  case $z in */*) [ -f "/usr/share/zoneinfo/$z" ] || continue ;; esac
+  for q in zs zn f1; do TZ=$z; both "TZ=$z stat -c %y $q" stat -c '%y|%Y|%z' "$dt/$q"; done
+  both "TZ=$z stat block" stat "$dt/zs"
+done
+TZ=UTC; rm -f "$dt/zs" "$dt/zn"
 # -c adds a newline and reads no escapes; --printf reads them and adds none
 both "stat --printf" stat --printf='a\t%s\n' "$dt/f1"
 korerun stat -c %s "$dt/nope" > /dev/null 2>&1; r=$?

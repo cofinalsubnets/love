@@ -155,7 +155,9 @@ LOVE_NO_IMAGE= "$m" "$ho/.who-fix.l" || fail "who: the utmp fixtures"
   && [ "$(wc -c < "$ho/.who-nb.utmpx")" -eq 2080 ] || fail "who: the utmp fixtures' sizes"
 for v in "" "-a" "-b" "-d" "-l" "-q" "-H" "-uT"; do
   if command -v who >/dev/null 2>&1; then
-    TZ=UTC LC_ALL=C who $v "$ho/.who-gl" > "$g" 2>&1; korerun who $v "$ho/.who-gl" > "$o" 2>&1; same "who $v (glibc utmp)"
+    for z in UTC0 JST-9 EST5EDT,M3.2.0,M11.1.0; do
+      TZ=$z LC_ALL=C who $v "$ho/.who-gl" > "$g" 2>&1; TZ=$z korerun who $v "$ho/.who-gl" > "$o" 2>&1; same "TZ=$z who $v (glibc utmp)"
+    done
   fi
   korerun who $v "$ho/.who-gl" > "$g" 2>&1
   korerun who $v "$ho/utx.who-fb" > "$o" 2>&1; same "who $v (freebsd utx, as the glibc file)"
@@ -191,18 +193,20 @@ COLUMNS=60 korerun watch -t -e -n 0.1 'echo hi; exit 2' > "$o"; r=$?
 [ $r -eq 1 ] && grep -q hi "$o" && ! grep -q Every "$o" || fail "kore watch -te (got $r)"
 COLUMNS=60 korerun watch -t -g -x -n 0.1 date +%N > /dev/null || fail "kore watch -x"
 korerun watch 2>/dev/null; r=$?; [ $r -eq 1 ] || fail "kore watch: no command is 1 (got $r)"
-# pinky: gnu's two faces over the host's utmp and passwd (TZ=UTC: ours keeps no zones)
+# pinky: gnu's two faces over the host's utmp and passwd (in a zone west of utc)
 if command -v pinky >/dev/null 2>&1; then
   me=$(id -un)
   for v in "" -f -w -i -q "-s $me" nobody "-l $me" "-lb $me" "-lhp $me" "-l nosuchuser" -l; do
     # shellcheck disable=SC2086
-    TZ=UTC LC_ALL=C pinky $v > "$g" 2>&1; rg=$?; korerun pinky $v > "$o" 2>&1; ro=$?
+    TZ=EST5 LC_ALL=C pinky $v > "$g" 2>&1; rg=$?; TZ=EST5 korerun pinky $v > "$o" 2>&1; ro=$?
     same "pinky $v"; [ $rg -eq $ro ] || fail "kore pinky $v exit ($ro vs $rg)"
   done
 fi
 # ts: each line stamped in toybox's formats; the elapsed stamps are zero here
 [ "$(printf 'a\nb\n' | korerun ts -s)" = "00:00:00 a
 00:00:00 b" ] || fail "kore ts -s"
+# a bare stamp and watch's title are the zone's: 14 hours apart the hours cannot agree
+[ "$(printf 'a\n' | TZ=XYZ-9 korerun ts %H)" != "$(printf 'a\n' | TZ=XYZ5 korerun ts %H)" ] || fail "kore ts in a zone"
 printf 'a\n' | korerun ts -m -i | grep -qx '00:00:00\.[0-9][0-9][0-9] a' || fail "kore ts -m -i"
 printf 'x\n' | korerun ts '%Y' | grep -qx '[0-9][0-9][0-9][0-9] x' || fail "kore ts FORMAT"
 printf 'x\n' | korerun ts | grep -qx '[A-Z][a-z][a-z] [0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9] x' || fail "kore ts's default"

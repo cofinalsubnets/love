@@ -93,11 +93,17 @@ kill $pa; wait $pa 2> /dev/null; rm -f "$PN"
 for c in -b -k -m -t -w -tw; do
   free $c | awk 'NR == 1 { print; next } { print $1, $2 }' > "$g"; korerun free $c | awk 'NR == 1 { print; next } { print $1, $2 }' > "$o"; same "free $c"
 done
-# uptime -p and -s (btime, TZ=UTC0); hostname -s -f. the system's ", 0 minute" in an hour's
+# uptime -p and -s (btime, in two zones); hostname -s -f. the system's ", 0 minute" in an hour's
 # first minute is not said here; asked before and after, a minute may turn between
 up() { uptime -p | sed 's/, 0 minutes*$//'; }
 u0=$(up); ku=$(korerun uptime -p); u1=$(up)
 [ "$ku" = "$u0" ] || [ "$ku" = "$u1" ] || fail "kore uptime -p: $ku"
-[ "$(TZ=UTC0 uptime -s)" = "$(korerun uptime -s)" ] || fail "kore uptime -s: $(korerun uptime -s)"
+for z in UTC0 JST-9; do
+  [ "$(TZ=$z uptime -s)" = "$(TZ=$z korerun uptime -s)" ] || fail "kore TZ=$z uptime -s: $(TZ=$z korerun uptime -s)"
+  [ "$(TZ=$z ps -o stime= -p 1)" = "$(TZ=$z korerun ps -o stime= -p 1)" ] || fail "kore TZ=$z ps -o stime"
+done
+# the time of day, a minute's turn allowed
+u0=$(TZ=XYZ-9:30 date +%H:%M); ku=$(TZ=XYZ-9:30 korerun uptime | cut -c2-6); u1=$(TZ=XYZ-9:30 date +%H:%M)
+[ "$ku" = "$u0" ] || [ "$ku" = "$u1" ] || fail "kore uptime's time of day ($ku)"
 for c in "-s" "-f" "--fqdn"; do [ "$(hostname $c)" = "$(korerun hostname $c)" ] || fail "kore hostname $c"; done
 echo "kore: the /proc family (ps/free/uptime/pidof/pgrep/pkill/killall/pwdx vs procps) ok"

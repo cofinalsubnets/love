@@ -103,105 +103,9 @@
                       (flush err, ok ? 0 1))
            (go pids 1))))
 
-   ; -- the time zone: TZ, else /etc/localtime. a zone maps utc seconds to
-   ; [offset-east-seconds abbreviation]: a TZif file's transitions and footer rule, else a
-   ; posix rule (EST5EDT,M3.2.0,M11.1.0); an empty TZ, or nothing readable, is utc
-   (tzday0 s) (s // 86400 @ q (s < q * 86400 ? (q - 1) q))
-   (tzs s k n) (foldl (\ a i (a * 256 + s (k + i))) (s k >= 128 ? -1 0) ^n)
-   (tzu s k n) (foldl (\ a i (a * 256 + s (k + i))) 0 ^n)
-   (tzp-to s i c) (#s <= i || s i = c ? i (tzp-to s (i + 1) c))
-   (tzp-alpha s i) (i < #s && (65 <= s i <= 90 || 97 <= s i <= 122) ? (tzp-alpha s (i + 1)) i)
-   (tzp-name s i)
-    (i < #s && s i = 60 ? (tzp-to s (i + 1) 62 @ e [(snip s (i + 1) e) (e + 1)])
-     (tzp-alpha s i @ e [(snip s i e) e]))
-   (tzp-num s i) (: (go j a) (j < #s && 48 <= s j <= 57 ? (go (j + 1) (a * 10 + s j - 48)) [a j]) (go i 0))
-   ; [+-]h[:m[:s]] -> [seconds next]
-   (tzp-hms s i)
-    (: sg (i < #s && s i = 45 ? -1 1)
-       j (i < #s && (s i = 45 || s i = 43) ? (i + 1) i)
-       h (tzp-num s j)
-       m (h 1 < #s && s (h 1) = 58 ? (tzp-num s (h 1 + 1)) [0 (h 1)])
-       z (m 1 < #s && s (m 1) = 58 ? (tzp-num s (m 1 + 1)) [0 (m 1)])
-       [(sg * (<h * 3600 + <m * 60 + <z)) (z 1)])
-   ; Mm.w.d, Jn or n, then /time (2:00 unsaid) -> [[kind a w d] seconds next]
-   (tzp-date s i)
-    (: k (? (i < #s && s i = 77) 'm (i < #s && s i = 74) 'j 'n)
-       a (tzp-num s (k = 'n ? i (i + 1)))
-       e (k = 'm ? (: w (tzp-num s (a 1 + 1)) d (tzp-num s (w 1 + 1)) [[k <a <w <d] (d 1)])
-          [[k <a 0 0] (a 1)])
-       t (e 1 < #s && s (e 1) = 47 ? (tzp-hms s (e 1 + 1)) [7200 (e 1)])
-       [<e <t (t 1)])
-   ; a posix TZ rule -> {'std 'so 'dst 'do 'r}, offsets east of utc; () when unreadable
-   (tzrule s)
-    (tzp-name s 0 @ a
-     (#<a < 1 || #s <= a 1 ? ()
-      (: o (tzp-hms s (a 1)) so (0 - <o) k (o 1)
-         (#s <= k ? {'std <a 'so so 'dst ()}
-          (: b (tzp-name s k)
-             p (b 1 < #s && s (b 1) != 44 ? (tzp-hms s (b 1) @ q [(0 - <q) (q 1)]) [(so + 3600) (b 1)])
-             rs (p 1 < #s && s (p 1) = 44 ? (snip s (p 1 + 1) #s) "M3.2.0,M11.1.0")
-             x (tzp-date rs 0) y (tzp-date rs (x 2 + 1))
-             {'std <a 'so so 'dst <b 'do <p 'r [x y]})))))
-   ; a rule date in year Y -> days since the epoch
-   (tzday r Y)
-    (: k <r n (r 1) w (r 2) d (r 3) j1 (epoch-days Y 1 1)
-       (k @ 'j (j1 + n - 1 + (59 < n && mdays Y 2 = 29 ? 1 0))
-            'n (j1 + n)
-            (: f (epoch-days Y n 1) d1 (f + (d - wday f + 7) % 7) dd (d1 + 7 * (w - 1))
-               (dd < f + mdays Y n ? dd (dd - 7)))))
-   (tzrule-at z t)
-    (!(z 'dst) ? [(z 'so) (z 'std)]
-     (: Y <(civil (tzday0 (t + z 'so)))
-        x <(z 'r) y (z 'r 1)
-        t1 (tzday <x Y * 86400 + x 1 - z 'so)
-        t2 (tzday <y Y * 86400 + y 1 - z 'do)
-        in (t1 < t2 ? (t1 <= t && t < t2) !(t2 <= t && t < t1))
-        (in ? [(z 'do) (z 'dst)] [(z 'so) (z 'std)])))
-   ; TZif, the 64-bit block when there is one -> {'ts 'ix 'ty 'rp} or ()
-   (tzif s)
-    (!(44 <= #s && snip s 0 4 = "TZif") ? ()
-     (: (cnts b) (map (i \ tzu s (b + 20 + 4 * i) 4) ^6)     ; isut isstd leap time type char
-        c1 (cnts 0)
-        v1 (c1 3 * 5 + c1 4 * 6 + c1 5 + c1 2 * 8 + c1 1 + c1 0)
-        two (50 <= s 4 && 44 + v1 + 44 <= #s)
-        b (two ? (44 + v1) 0)
-        c (two ? (cnts b) c1)
-        w (two ? 8 4)
-        tc (c 3) yc (c 4) cc (c 5)
-        p0 (b + 44) p1 (p0 + w * tc) p2 (p1 + tc) p3 (p2 + 6 * yc)
-        (nul j) (p3 + cc <= j || s j = 0 ? j (nul (j + 1)))
-        ty (map (i \ (p2 + 6 * i @ q [(tzs s q 4) (snip s (p3 + s (q + 5)) (nul (p3 + s (q + 5))))])) ^yc)
-        pe (p3 + cc + c 2 * (w + 4) + c 1 + c 0)
-        (eol j) (#s <= j || s j = 10 ? j (eol (j + 1)))
-        ft (two && pe < #s && s pe = 10 ? (snip s (pe + 1) (eol (pe + 1))) "")
-        {'ts (map (i \ tzs s (p0 + w * i) w) ^tc)
-         'ix (map (i \ s (p1 + i)) ^tc)
-         'ty ty
-         'rp (0 < #ft ? (tzrule ft) ())}))
-   (tzif-at z t)
-    (: ts (z 'ts) tc #ts ty (z 'ty)
-       (go l i k) (? (atom? l) k (<l <= t) (go >l (i + 1) i) k)
-       k (go ts 0 -1)
-       (? (k = tc - 1 && tablet? (z 'rp)) (tzrule-at (z 'rp) t)
-          (k < 0) (two? ty ? <ty [0 "UTC"])
-          (ty (z 'ix k))))
-   tz-utc (t \ [0 "UTC"])
-   (tz-zone _)
-    (getenv "TZ" @ e
-     (string? e && #e = 0 ? tz-utc
-      (: nm (? (string? e && e 0 = 58) (snip e 1 #e) (string? e) e "")
-         p (? (#nm = 0) "/etc/localtime" (nm 0 = 47) nm ("/usr/share/zoneinfo/" + nm))
-         r (uread p)
-         z (two? r ? (tzif <>r))
-         ru (? (tablet? z) () (0 < #nm) (tzrule nm) ())
-         (? (tablet? z) (tzif-at z)
-            (tablet? ru) (tzrule-at ru)
-            tz-utc))))
-
-   ; -- date: the wall clock, in the zone above; -u for utc. -d @seconds and -r file name
+   ; -- date: the wall clock, in fs.l's zone; -u for utc. -d @seconds and -r file name
    ; a moment other than now, which is also what makes this tool gateable against GNU.
    ; +format, or GNU's C-locale default when none is given.
-   (udatef fmt ms) (udatez fmt ms [0 "UTC"])
    ; zn is [offset abbreviation]: the fields are local, %s stays the epoch's
    (udatez fmt ms zn)
     (: s0 (ms // 1000) off <zn
@@ -287,7 +191,7 @@
    (ucal-say l) (say out l, put out 10)
    (ucal-tri a b c) (a + "   " + b + "   " + c)     ; three columns -> the 66-wide line
    (cal-main as)
-    (: ymd (civil ((clock 0 // 1000) // 86400))
+    (: ymd (civil (tzday0 (tz-local (tz-zone 0) (clock 0 // 1000))))
        (bad _) (udie 2 "usage: cal [[MONTH] YEAR]")
        ms (? (atom? as) [<>ymd <ymd]
              (atom? >as) (uatoi <as @ y (0 < y ? 0 (bad 0), ['all y]))
@@ -583,7 +487,7 @@
        cmd (o 'cmd)
        _ (two? cmd ? 0 (usage "no command specified"))
        argv (o 'x ? cmd ["sh" "-c" ("exec 2>&1\n" + ujoin cmd)])
-       iv (o 'n)
+       iv (o 'n) zf (tz-zone 0)
        ivs (zpad 2 (show (iv // 100)) @ t ((snip t 0 (#t - 1)) + "." + snip t (#t - 1) #t))
        host (u-1line "/proc/sys/kernel/hostname" "localhost")
        (clip w s) (w < #s ? (snip s 0 w) s)
@@ -591,7 +495,7 @@
         (: ws (tty 1)
            h (two? ws && 0 < <ws ? <ws 24) w (cite 'grid 'screen 1)
            left ("Every " + ivs + "s: " + ujoin cmd)
-           right (host + ": " + udatef "%a %b %e %H:%M:%S %Y" (clock 0))
+           right (host + ": " + (clock 0 @ ms (udatez "%a %b %e %H:%M:%S %Y" ms (zf (ms // 1000)))))
            gap (w - #left - #right)
            head (o 't ? () [(0 < gap ? (left + upad (gap + #right) right) (clip w (left + "  " + right))) ""])
            ls (take (max 0 (h - #head)) (head + lines out0))
@@ -1209,7 +1113,8 @@
        (tk f) (uatoi (f 13) + uatoi (f 14))
        (age f) (max 1 (b 'up * HZ - uatoi (f 21)))
        (pct n) (show (n // 10) + "." + show (n % 10))
-       (start f) (: s (b 'boot + (uatoi (f 21) // HZ)) ymd (civil (s // 86400)) now (civil (b 'now // 86400))
+       (start f) (: s (tz-local (b 'tz) (b 'boot + (uatoi (f 21) // HZ))) ymd (civil (s // 86400))
+                       now (civil (tz-local (b 'tz) (b 'now) // 86400))
                     (ymd = now ? (zpad 2 (show (s % 86400 // 3600)) + ":" + zpad 2 (show (s % 3600 // 60)))
                      (mon3 (ymd 1 - 1) + zpad 2 (show (ymd 2)))))
        (args p f) (upargs p @ c (string? c ? c ""))
@@ -1243,7 +1148,7 @@
         'cmd ["CMD" 0 args 0]
         'ucmd ["CMD" 0 (p \ f \ f 1) 0]
         'args ["COMMAND" 0 args 0]})
-   ; -- ps: bare takes ours on this terminal, procps' rule (same euid, same tty). times are UTC
+   ; -- ps: bare takes ours on this terminal, procps' rule (same euid, same tty)
    (ps-main as)
     (: bsd (filter (w \ 0 < #w && !(w 0 = 45) && all (c \ elem c "aux") (chars w)) as)
        fo (uflags "ps" (filter (w \ !(elem w bsd)) as) '(111 112 117) "Aaefopux")
@@ -1266,7 +1171,7 @@
        myuid (getuid 0)
        up (: r (uproc "/proc/uptime") w (two? r ? <(words <>r) "0") k (findsub w ".") (uatoi (k < 0 ? w (snip w 0 k))))
        now (clock 0 // 1000)
-       b {'up up 'now now 'boot (now - up) 'mem (peep (umeminfo 0) 'MemTotal 1)}
+       b {'up up 'now now 'boot (now - up) 'tz (tz-zone 0) 'mem (peep (umeminfo 0) 'MemTotal 1)}
        cols (ups-cols b)
        spec (? (t 111) (map (w \ (: kh (w @ (k + "=" + h) [k h] [w ()]) nm <kh
                                     c (cols (intern nm))
@@ -1415,7 +1320,7 @@
 
    ; -- uptime: the clock, how long since boot, the users the host's utmp holds, and
    ; the three load averages. with no utmp to read the users field is left out, never
-   ; a made-up 0. the time of day is utc, for the reason `date` gives --
+   ; a made-up 0 --
    (uupticks _)                        ; /proc/uptime's first number in centiseconds --
     (uproc "/proc/uptime" @ r         ; user_hz, the scale a starttime is already in
      (atom? r ? 0
@@ -1445,11 +1350,11 @@
        _ (<fo 115 ? (: st (uproc "/proc/stat")
                        bl (two? st ? (filter (l \ starts? l "btime ") (lines <>st)))
                        b (two? bl ? (uatoi (snip <bl 6 #<bl)) ((clock 0) // 1000 - secs))
-                       ymd (civil (b // 86400)) tod (uclk (b % 86400))
+                       l (tz-local (tz-zone 0) b) ymd (civil (l // 86400)) tod (uclk (l % 86400))
                        (say out (show <ymd + "-" + zpad 2 (show (ymd 1)) + "-" + zpad 2 (show (ymd 2)) + " " + tod + "\n"),
                         flush out, uleave 0)) 0)
        ld (uloadav 0)
-       tod (uclk ((clock 0 // 1000) % 86400))
+       tod (uclk (tz-local (tz-zone 0) (clock 0 // 1000) % 86400))
        r (uut-read (uut-file 0))
        nu (r ? #(filter (uut-user? 1) <>r))
        us (charm? nu ? (",  " + show nu + (nu = 1 ? " user" " users")) "")
@@ -1503,7 +1408,7 @@
                            + (c 'short ? "" (" " + upad 10 pid))
                            + " " + urpad 8 cm
                            + (c 'ext ? (" " + urpad 12 ex) ""))), put out 10)
-   (uwho-tm u) (udatef "%b %e %H:%M" (u 6 * 1000))
+   (uwho-tm zf u) (udatez "%b %e %H:%M" (u 6 * 1000) (zf (u 6)))
    ; an idle clock as hh:mm
    (u-hhmm s) (zpad 2 (show (s // 3600)) + ":" + zpad 2 (show (s % 3600 // 60)))
    (uwho-idle when boot now)
@@ -1515,7 +1420,7 @@
     (: st (stat (uut-dev (u 2)))
        ok (two? st && 9 < #st)
        idl (ok ? (uwho-idle (st 9 // 1000000000) boot now) "  ?")
-       (uwho-say c (u 4) (? !ok 63 (0 < (st 2 & 16)) 43 45) (u 2) (uwho-tm u) idl
+       (uwho-say c (u 4) (? !ok 63 (0 < (st 2 & 16)) 43 45) (u 2) (uwho-tm (c 'tz) u) idl
                  (show (u 1)) (0 < #(u 5) ? ("(" + u 5 + ")") "") ""))
    (uwho-id u) ("id=" + u 3)
    (uwho-one c u boot now)
@@ -1523,14 +1428,14 @@
      (? (c 'users && uut-user? (c 'live) u) (uwho-user c u boot now)
         ((c 'run) && ty = 1)
          (: lst (u 1 // 256) cur (u 1 % 256)
-            (uwho-say c "" 32 ("run-level " + string cur) (uwho-tm u) "" ""
+            (uwho-say c "" 32 ("run-level " + string cur) (uwho-tm (c 'tz) u) "" ""
                       (32 < lst && lst < 127 ? ("last=" + string (lst = 78 ? 83 lst)) "") ""))
-        ((c 'boot) && ty = 2) (uwho-say c "" 32 "system boot" (uwho-tm u) "" "" "" "")
-        ((c 'clock) && ty = 4) (uwho-say c "" 32 "clock change" (uwho-tm u) "" "" "" "")
-        ((c 'init) && ty = 5) (uwho-say c "" 32 (u 2) (uwho-tm u) "" (show (u 1)) (uwho-id u) "")
-        ((c 'login) && ty = 6) (uwho-say c "LOGIN" 32 (u 2) (uwho-tm u) "" (show (u 1)) (uwho-id u) "")
+        ((c 'boot) && ty = 2) (uwho-say c "" 32 "system boot" (uwho-tm (c 'tz) u) "" "" "" "")
+        ((c 'clock) && ty = 4) (uwho-say c "" 32 "clock change" (uwho-tm (c 'tz) u) "" "" "" "")
+        ((c 'init) && ty = 5) (uwho-say c "" 32 (u 2) (uwho-tm (c 'tz) u) "" (show (u 1)) (uwho-id u) "")
+        ((c 'login) && ty = 6) (uwho-say c "LOGIN" 32 (u 2) (uwho-tm (c 'tz) u) "" (show (u 1)) (uwho-id u) "")
         ((c 'dead) && ty = 8)
-         (uwho-say c "" 32 (u 2) (uwho-tm u) "" (show (u 1)) (uwho-id u)
+         (uwho-say c "" 32 (u 2) (uwho-tm (c 'tz) u) "" (show (u 1)) (uwho-id u)
                    ("term=" + show (u 7) + " exit=" + show (u 8)))
         0))
    (uwho-opts as t)                    ; -> the operands
@@ -1564,7 +1469,7 @@
        c {'mesg (all || f? 84) 'idle (all || f? 117 || f? 100 || f? 108) 'ext ext
           'short ((!asm || f? 115) && !ext) 'users (!asm || all || f? 117)
           'run (all || f? 114) 'boot (all || f? 98) 'clock (all || f? 116)
-          'init (all || f? 112) 'login (all || f? 108) 'dead ext 'live (#o = 0)}
+          'init (all || f? 112) 'login (all || f? 108) 'dead ext 'live (#o = 0) 'tz (tz-zone 0)}
        fl (#o = 1 ? <o (uut-file 0))
        r (uut-read fl)
        _ (r ? 0 (udie 1 ("who: " + fl + ": No such file or directory")))
@@ -1628,7 +1533,7 @@
               (say out ((urpad 8 "Login") + (full ? (" " + urpad 19 "Name") "") + " " + urpad 9 " TTY"
                         + (idle ? (" " + urpad 6 "Idle") "") + " " + urpad 12 "When" + (where ? " Where" "") + "\n")))
            r (uut-read (uut-file 0))
-           now (clock 0 // 1000)
+           now (clock 0 // 1000) zf (tz-zone 0)
            (map (u \
                      (!(u 0 = 7) || !(#(u 4)) || (two? us && nelem (u 4) us) ? 0
                       (: st (stat (uut-dev (u 2)))
@@ -1639,7 +1544,7 @@
                                               (" " + upad 19 "        ???")) "")
                                    + " " + string (? !ok 63 (0 < (st 2 & 16)) 32 42) + urpad 8 (u 2)
                                    + (idle ? (" " + urpad 6 (ok ? (pinky-idle (now - st 9 // 1000000000)) "???")) "")
-                                   + " " + uwho-tm u
+                                   + " " + uwho-tm zf u
                                    + (where && #(u 5) ? (" " + u 5) "") + "\n"),
                           0))))
                 (two? r ? <>r),
@@ -1659,7 +1564,7 @@
     (uflags "reset" as () "",
      (two? (tty 0) && !(nom? (termios in)) ? (stty-main ["sane"]) 0, say out "\ec", flush out, 0))
 
-   ; -- ts: each input line stamped as it arrives, toybox's. UTC --
+   ; -- ts: each input line stamped as it arrives, toybox's; -s and -i count from 0 --
    (ts-main as)
     (: (go a o) (? (atom? a) o
                    (1 < #<a && <a 0 = 45)
@@ -1672,7 +1577,8 @@
        fmt (? (o 'fmt) (o 'fmt) (rel || inc) "%H:%M:%S" "%b %d %H:%M:%S")
        t0 (clock 0)
        rd (urd in)
-       (stamp ms) (udatef fmt ms + (peep o 109 0 ? ("." + zpad 3 (show (ms % 1000))) ""))
+       zf (rel || inc ? tz-utc (tz-zone 0))
+       (stamp ms) (udatez fmt ms (zf (ms // 1000)) + (peep o 109 0 ? ("." + zpad 3 (show (ms % 1000))) ""))
        (loop last)
         (urd-line rd @ l
          (atom? l ? (flush out, 0)

@@ -280,6 +280,15 @@ evil() { w=$1; x=$2
   [ ! -e "$E/out/x" ] || fail "kore $w: walked through a symlinked directory"
   [ "$(stat -c %a "$x/s")" = 755 ] || fail "kore $w: laid a set-id bit"
   [ "$(cat "$x/ok/f.txt")" = fine ] || fail "kore $w: an ordinary member was lost"; }
+# the long listing's times are the zone's, as GNU tar's
+if tar --version 2>/dev/null | grep -q GNU; then
+  touch -d '2019-07-04 23:30:00' "$ho/.tz-a"; touch -d '1969-12-31 20:15:00' "$ho/.tz-b"
+  tar cf "$ho/.tz.tar" -C "$ho" .tz-a .tz-b
+  for z in UTC0 EST5EDT,M3.2.0,M11.1.0 XYZ-5:30; do
+    TZ=$z tar tvf "$ho/.tz.tar" > "$g"; TZ=$z korerun tar tvf "$ho/.tz.tar" > "$o"; same "TZ=$z tar tvf"
+  done
+  rm -f "$ho/.tz-a" "$ho/.tz-b" "$ho/.tz.tar"
+fi
 # git archive leads with a pax global header ('g', the commit): read past, as GNU tar does
 if command -v git >/dev/null 2>&1; then
   P=$HO/.arcp; rm -rf "$P"; mkdir -p "$P/r" "$P/x"
