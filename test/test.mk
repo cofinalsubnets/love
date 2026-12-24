@@ -1450,7 +1450,7 @@ test_kernel_wasm: host
 	@rm -f out/wasm/winproc.ppm
 	@printf 'hi\033[A!' | INLE_RAM=256 $(NODE) $(S)/inle/wasm/inle.mjs --fb 640x400 --dump out/wasm/winproc.ppm \
 	   --after "winrun: paper" --press "KeyA ArrowUp KeyQ" --click 100,50 --for 120 \
-	   --image out/wasm/love.image $(R)/out/love.wasm test/kernel/winproc.l > out/wasm/winproc.log 2>&1; \
+	   --image out/wasm/love.image $(R)/out/love.wasm -l test/kernel/winproc.l > out/wasm/winproc.log 2>&1; \
 	 grep -q "winrun: paper 640x400 shown 400" out/wasm/winproc.log \
 	   && grep -q 'winrun: (text "hi!")' out/wasm/winproc.log \
 	   && grep -q "winrun: (down 328)" out/wasm/winproc.log && grep -q "winrun: (up 16)" out/wasm/winproc.log \
