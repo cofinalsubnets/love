@@ -5,6 +5,7 @@
 #define POSIX_SPAWN_SETPGROUP  2
 #define POSIX_SPAWN_SETSIGDEF  4
 #define POSIX_SPAWN_SETSIGMASK 8
+#define POSIX_SPAWN_SETSID     0x80
 /* an action: 1 dup2 src to fd, 2 close fd, 3 open path at fd */
 struct __spawn_act { int kind, fd, src, flags; mode_t mode; char *path; };
 typedef struct { int n, cap; struct __spawn_act *a; } posix_spawn_file_actions_t;

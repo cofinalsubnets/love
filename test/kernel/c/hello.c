@@ -37,7 +37,9 @@
  * little later; `fifo` opens a named pipe as posix does: each end waiting for the other,
  * nonblocking at once or refused, a signal breaking the wait, both ends at once, its pipe
  * outliving its name; `init`, run as pid 1, is its own child's grandchild's parent once that
- * child ends, waits it, and outlives a child's KILL, TERM and STOP sent to it */
+ * child ends, waits it, and outlives a child's KILL, TERM and STOP sent to it; `spawn`
+ * posix_spawns itself (`kid`): a new session opening a pty's slave takes it as its terminal and
+ * leads it, one opening it O_NOCTTY does not, and a new group stays in the parent's session */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -60,6 +62,7 @@
 #include <sys/stat.h>
 #include <sys/socket.h>
 #include <dirent.h>
+#include <spawn.h>
 
 #if defined(__riscv)
 #define K_PEEK 0xffffffe000200000ull           // inside rv64's image window, the kernel's alone
@@ -485,6 +488,32 @@ int main(int argc, char **argv) {
     if (write(w, "z", 1) != 1 || read(w, b, 8) != 1 || b[0] != 'z') bad |= 1 << 13;
     close(w);
     return printf("fifo: %s %d\n", bad ? "bad" : "ok", bad), 0; }
+  if (argc == 3 && !strcmp(argv[1], "kid")) {    // s: leads a session on its pty; n: no terminal; g: a group
+    char const *tn = ttyname(0);
+    if (argv[2][0] == 's')
+      return (getsid(0) != getpid()) | (getpgrp() != getpid()) << 1 | (tcgetpgrp(0) != getpid()) << 2
+             | (!tn || strncmp(tn, "/dev/pts/", 9)) << 3;
+    if (argv[2][0] == 'n') return (getsid(0) != getpid()) | (tcgetpgrp(0) != -1) << 1;
+    return (getpgrp() != getpid()) | (getsid(0) == getpid()) << 1; }
+  if (argc == 2 && !strcmp(argv[1], "spawn")) {
+    extern char **environ;
+    int bad = 0, m = posix_openpt(O_RDWR | O_NOCTTY), st;
+    char const *pn = m >= 0 && !unlockpt(m) ? ptsname(m) : NULL;
+    char const *ks[3] = { "s", "n", "g" };
+    if (!pn) bad |= 1;
+    for (int i = 0; pn && i < 3; i++) {
+      posix_spawn_file_actions_t fa;
+      posix_spawnattr_t at;
+      posix_spawn_file_actions_init(&fa), posix_spawnattr_init(&at);
+      posix_spawnattr_setflags(&at, i < 2 ? POSIX_SPAWN_SETSID : POSIX_SPAWN_SETPGROUP);
+      posix_spawnattr_setpgroup(&at, 0);
+      if (i < 2) posix_spawn_file_actions_addopen(&fa, 0, pn, i ? O_RDWR | O_NOCTTY : O_RDWR, 0);
+      char *av[] = { argv[0], "kid", (char*) ks[i], NULL };
+      pid_t c;
+      if (posix_spawn(&c, argv[0], &fa, &at, av, environ)) bad |= 2 << (4 * i);
+      else if (waitpid(c, &st, 0) != c || !WIFEXITED(st) || WEXITSTATUS(st)) bad |= (WEXITSTATUS(st) | 1) << (4 * i + 1);
+      posix_spawn_file_actions_destroy(&fa), posix_spawnattr_destroy(&at); }
+    return printf("spawn: %s %d\n", bad ? "bad" : "ok", bad), 0; }
   if (argc == 2 && !strcmp(argv[1], "fdx"))       // after the exec: 255 kept, 1023 closed on it
     return fcntl(255, F_GETFD) == 0 && fcntl(1023, F_GETFD) == -1 && errno == EBADF ? 41 : 3;
   if (argc == 2 && !strcmp(argv[1], "fds")) {

@@ -1547,6 +1547,39 @@ LvDef("fsync", posix_fsync, 2, "posix");
 LvDef("rmdir", posix_rmdir, 1, "posix");
 LvDef("hardlink", posix_hardlink, 2, "posix");
 LvDef("copyfile", posix_copyfile, 2, "posix");
+// a kernel with no fork (inle's wasm) spawns tether's child: a session of its own, the slave
+// opened as its 0/1/2 and so its terminal, our environment with cev's K=V laid over it
+static int tether_spawn(pid_t *pid, char const *sname, char **cav, char **cev) {
+#ifdef POSIX_SPAWN_SETSID
+ posix_spawn_file_actions_t fa;
+ posix_spawnattr_t at;
+ posix_spawn_file_actions_init(&fa), posix_spawnattr_init(&at);
+ int e = posix_spawnattr_setflags(&at, POSIX_SPAWN_SETSID);
+ if (!e) e = posix_spawn_file_actions_addopen(&fa, 0, sname, O_RDWR, 0);
+ if (!e) e = posix_spawn_file_actions_adddup2(&fa, 0, 1);
+ if (!e) e = posix_spawn_file_actions_adddup2(&fa, 0, 2);
+ size_t n = 0, k = 0;
+ for (char **v = environ; *v; v++) n++;
+ for (char **v = cev; v && *v; v++) n++;
+ char **ev = e ? NULL : malloc((n + 1) * sizeof *ev);
+ if (!e && !ev) e = ENOMEM;
+ for (char **v = environ; ev && *v; v++) {
+  size_t kn = strcspn(*v, "=");
+  bool over = false;
+  for (char **c = cev; c && *c && !over; c++) over = !strncmp(*c, *v, kn) && (*c)[kn] == '=';
+  if (!over) ev[k++] = *v; }
+ for (char **c = cev; ev && c && *c; c++) ev[k++] = *c;
+ if (ev) ev[k] = NULL;
+ if (!e) e = posix_spawnp(pid, argv_file(cav), &fa, &at, cav, ev);
+ free(ev);
+ posix_spawn_file_actions_destroy(&fa), posix_spawnattr_destroy(&at);
+ return e;
+#else
+ (void) pid, (void) sname, (void) cav, (void) cev;
+ return ENOSYS;
+#endif
+}
+
 // the pty wrapper. (tether argv) -> (pid . master-port): hark (main.c) with a pty pair for
 // the stdout pipe; the child's 0/1/2 are the slave. tetherenv sets env's K=V in the child
 love_noinline static struct g *host_tether(struct g *g, int envat) {
@@ -1570,6 +1603,11 @@ love_noinline static struct g *host_tether(struct g *g, int envat) {
  fcntl(ep[0], F_SETFD, FD_CLOEXEC), fcntl(ep[1], F_SETFD, FD_CLOEXEC);
 
  pid_t pid = fork();
+ if (pid < 0 && errno == ENOSYS) {
+  close(ep[0]), close(ep[1]);
+  int e = tether_spawn(&pid, sname, cav, cev);
+  if (e) { close(mfd); return push(g, 1, love_err(g, e)); }
+  goto made; }
  if (pid < 0) { int e = errno; close(mfd); close(ep[0]); close(ep[1]); return push(g, 1, love_err(g, e)); }
  if (!pid) {
   close(mfd); close(ep[0]);
@@ -1600,6 +1638,7 @@ love_noinline static struct g *host_tether(struct g *g, int envat) {
   int st; while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
   return push(g, 1, love_err(g, childerr)); }
 
+ made:;
  struct g *io = io_alloc(g, mfd);
  if (!ok(io)) {                                 // oom: tear the child down
   kill(pid, SIGKILL);

@@ -1,8 +1,8 @@
 ; src/inle/kstart.l -- the kernel's boot: the posix words a host's OS answers, answered here,
-; then the crew and the boot line's program, else pier (a process where processes fork), else
-; the console shell. kmain.c runs it in a fresh writable layer, on both lanes, kwoke saying
-; which; the spawn family reaches the book through seat-doors. the tasks module under it rides
-; the kore cat
+; then the crew and the boot line's program, else pier (a process where the kernel runs them),
+; else the console shell. kmain.c runs it in a fresh writable layer, on both lanes, kwoke
+; saying which; the spawn family reaches the book through seat-doors. the tasks module under it
+; rides the kore cat
 
 ; which kernel this is; kore's uname respells it through os-uname
 (: love-os 'inle)
@@ -232,10 +232,10 @@
       r (two? pr ? (<pr >pr) (say err (<bootargv + ": not found"), put err 10, 127))
       (quit (charm? r ? r 0)))
    0)
-; the console's shell, pier else lush: a process where processes fork (x64 a64 rv64), woken
-; from the image, else a task; once it ends, love's repl
-(: (forks? m) (m = "x86_64" || m = "aarch64" || m = "riscv64")
-   up ((cite 'posix 'uname) 0 @ u (two? u && forks? (u 4)))
+; the console's shell, pier else lush: a process where the kernel runs them (x64 a64 rv64 wasm),
+; woken from the image, else a task; once it ends, love's repl
+(: (procs? m) (elem m ["x86_64" "aarch64" "riscv64" "wasm32"])
+   up ((cite 'posix 'uname) 0 @ u (two? u && procs? (u 4)))
    (? up (k-procrun ["/proc/self/exe" "pier" "--here"] @ s
            (s = 127 ? (k-procrun ["/proc/self/exe" "lush"]) s))
       (: pp (k-prog ["pier" "--here"])

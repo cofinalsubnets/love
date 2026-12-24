@@ -671,10 +671,26 @@ long k_proc_reap(long pid) {
   p->pid = 0;
   return p->status & 0x7f ? 128 + (p->status & 0x7f) : p->status >> 8 & 255; }
 
-// posix_spawn's actions, (op fd src) triples, 1 a dup2 and 2 a close; then close-on-exec
+// posix_spawn's actions, (op fd src) triples, 1 a dup2 and 2 a close; 3 a new session and 4
+// the group src (0 its own), as its attributes; 5 fd's pty slave its terminal, as an open in
+// the child takes one; then close-on-exec
 static long k_proc_acts(struct k_proc *q, int const *op, long n) {
   for (long i = 0; i < n; i++, op += 3) {
     int fd = op[1], src = op[2];
+    if (op[0] == 3) { long r = k_proc_setsid(q); if (r < 0) return r; continue; }
+    if (op[0] == 4) {
+      int g = src ? src : q->pid;
+      bool there = g == q->pid;
+      for (int j = 0; !there && j < k_procs_n; j++)
+        there = k_procs[j].pid && k_procs[j].live && k_procs[j].pgid == g && k_procs[j].sid == q->sid;
+      if (!there || q->sid == q->pid) return -EPERM;
+      q->pgid = g;
+      continue; }
+    if (op[0] == 5) {
+      if (fd >= 0 && fd < k_proc_fds && q->fd[fd] >= 0 && k_pty_side(q->fd[fd], NULL) == 2
+          && q->sid == q->pid && q->ctty < 0)
+        (void) k_proc_ctty(q, q->fd[fd], false);
+      continue; }
     if (fd < 0 || fd >= k_proc_fds) return -EBADF;
     if (op[0] == 2) { if (q->fd[fd] >= 0) k_fd_close(q->fd[fd]), q->fd[fd] = -1, k_pcx(q, fd, 0); continue; }
     if (op[0] != 1 || src < 0 || src >= k_proc_fds || q->fd[src] < 0) return -EBADF;

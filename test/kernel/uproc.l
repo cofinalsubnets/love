@@ -13,7 +13,8 @@
 ; long as asked, a signal ending one early, a shell's questions get unix's answers, a process
 ; holds fds up to linux's 1024, a child outliving its parent runs on, init as pid 1 adopts
 ; an orphan and outlives others' signals, its crash a blue screen and a fresh one, a named pipe opens as
-; posix's does, a process puts a program on a pty of its own, and an ELF whose offsets wrap
+; posix's does, a process puts a program on a pty of its own, posix_spawn makes a session that
+; takes its pty and a group in its parent's, and an ELF whose offsets wrap
 ; past 2**64 is refused.
 ; a seat with no /proc/initrd skips
 (stat "/proc/initrd" @ st
@@ -137,6 +138,7 @@
      ux (onto (_ \ proc-main ["/tmp/c/hello" "unix"]))
      fx (onto (_ \ proc-main ["/tmp/c/hello" "fds"]))
      ff (onto (_ \ proc-main ["/tmp/c/hello" "fifo"]))
+     sw (onto (_ \ proc-main ["/tmp/c/hello" "spawn"]))
      ; a process puts a program on a pty of its own, as pier does: it names its terminal the slave
      tp (onto (_ \ proc-main ["/proc/self/exe" "-e" "(: md (tether [\"tty\"]) t (slurp >md) (puts t, quit (wait <md)))"]))
      fails (? (<a != 7) ("by the kernel: status " + show <a + ", not 7")
@@ -170,6 +172,7 @@
               (<ux != 0 || >ux != "unix: ok 0\n") ("what a shell asks: status " + show <ux + ", wrote " + show >ux)
               (<fx != 0 || >fx != "fds: ok 0\n") ("a thousand fds: status " + show <fx + ", wrote " + show >fx)
               (<ff != 0 || >ff != "fifo: ok 0\n") ("a named pipe: status " + show <ff + ", wrote " + show >ff)
+              (<sw != 0 || >sw != "spawn: ok 0\n") ("posix_spawn's session and group: status " + show <sw + ", wrote " + show >sw)
               (<tp != 0 || !(has? >tp "/dev/pts/")) ("a pty from a process: status " + show <tp + ", wrote " + show >tp)
               (<og != 0 || >og != "orph: hup 1 cont 1\n") ("an orphaned group: status " + show <og + ", wrote " + show >og)
               (<it != [0] || >it != "init: ok 0\n") ("init as pid 1: statuses " + show <it + ", wrote " + show >it)
