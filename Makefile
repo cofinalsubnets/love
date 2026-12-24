@@ -1333,7 +1333,7 @@ $(ko)/wasm/love.image: $(ko)/love.wasm $(ho)/.dist-cat.l src/inle/wasm/cpu.mjs s
                        src/inle/wasm/proc.mjs src/inle/wasm/procbox.mjs src/inle/wasm/gl.mjs
 	@echo 'BAKE	'$@
 	@rm -rf $(ko)/wasm/bake && mkdir -p $(ko)/wasm/bake && cp $(ho)/.dist-cat.l $(ko)/wasm/bake/cat.l
-	@INLE_RAM=1024 $(NODE) src/inle/wasm/inle.mjs --host $(ko)/wasm/bake $(ko)/love.wasm proc bake -l /mnt/host/cat.l /mnt/host/love.image \
+	@INLE_RAM=1024 $(NODE) src/inle/wasm/inle.mjs --host $(ko)/wasm/bake $(ko)/love.wasm bake -l /mnt/host/cat.l /mnt/host/love.image \
 	   < /dev/null > $(ko)/wasm/bake.log 2>&1 && test -s $(ko)/wasm/bake/love.image \
 	   || { cat $(ko)/wasm/bake.log; exit 1; }
 	@mv $(ko)/wasm/bake/love.image $@ && rm -rf $(ko)/wasm/bake
