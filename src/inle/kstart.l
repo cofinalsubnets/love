@@ -222,21 +222,44 @@
 ; a boot line's init=PROG is pid 1, and the kernel waits on it; love's repl once it is let go
 (string? bootinit ? (k-inits [bootinit] (), (cite 'cli 'shell 0), quit 0) 0)
 
-; the program word dispatches off the registry. an empty line is a pier, lush in its first
-; pane; once that ends or fails, the console shell
+; the boot line is a hosted love's: -l FILE loads FILE and -e EXPR evals it, here in the
+; kernel, then the program runs: a process where the kernel runs them (x64 a64 rv64 wasm),
+; woken from the image, else a task. no program: pier, lush in its first pane; once that ends
+; or fails, the console shell, which a bare `love` asks for at once
 (: cmdline ("love" . bootargv) argv cmdline)
-(two? bootargv ?
-   (: _ (hear (a \ b \ (== a 'leave ? (quit b)
-                          (say err ";; ", print err a, say err " ", print err b, put err 10, quit 1))))
-      pr (k-prog bootargv)
-      r (two? pr ? (<pr >pr) (say err (<bootargv + ": not found"), put err 10, 127))
-      (quit (charm? r ? r 0)))
-   0)
-; the console's shell, pier else lush: a process where the kernel runs them (x64 a64 rv64 wasm),
-; woken from the image, else a task; once it ends, love's repl
 (: (procs? m) (elem m ["x86_64" "aarch64" "riscv64" "wasm32"])
    up ((cite 'posix 'uname) 0 @ u (two? u && procs? (u 4)))
-   (? up (k-procrun ["/proc/self/exe" "pier" "--here"] @ s
+   (kfail a b) (== a 'leave ? (quit b) (say err ";; ", print err a, say err " ", print err b, put err 10, quit 1))
+   ; a path the seat lacks is looked for under /love, so `-l test/kernel/all.l` runs anywhere
+   (k-at p) (two? (stat p) || 47 = peep p 0 0 ? p ("/love/" + p))
+   ; a loaded file's argv is love, itself, then the words after it
+   (k-load f t) (k-slurp (k-at f) @ s
+                (string? s ? (ev [': 'argv ['\ ("love" f . t)]], trap (_ \ (k-run-text s) ()) () kfail)
+                   (say err ("love: cannot open " + f), put err 10, quit 1)))
+   (k-eval x) (sounds x @ 'torn (say err "love: -e: unfinished form", put err 10, quit 2)
+                         (d @ (a . u)) (trap (_ \ (puts (show (ev 'ev (atom? u ? a d))), putc 10)) () kfail, quit 0))
+   (flags l) (l @ ("-l" . f . t) (k-load f t, flags t)
+                  ("-e" . x . _) (k-eval x)
+                  ("--" . t) t
+                  l)
+   ; a program's process argv: a verb or a love file is love's, a binary its own, a #! script
+   ; its reader's, one hop
+   (procv argv h) (: a0 <argv as >argv
+                     (!(nil? (cite 'verbs 'word a0)) ? ("/proc/self/exe" . argv)
+                        (: p (k-at a0) t (two? (stat p) ? (k-slurp p)) g (string? t && 0 < h ? (k-bangv t p as))
+                           (? (two? g) (procv g (h - 1))
+                              (k-code? t) ((elem 47 p ? p ("./" + p)) . as)
+                              (string? t) ("/proc/self/exe" p . as)
+                              ()))))
+   (gone w) (say err (w + ": not found"), put err 10, 127)
+   prog (flags bootargv)
+   here (prog @ ["love"] 1 _ 0)
+   _ (two? prog && !here ?
+        (: r (? up (procv prog 1 @ v (two? v ? (k-procrun v) (gone <prog)))
+                (: _ (hear kfail) pr (k-prog prog) (two? pr ? (<pr >pr) (gone <prog))))
+           (quit (charm? r ? r 0))))
+   (? here 0
+      up (k-procrun ["/proc/self/exe" "pier" "--here"] @ s
            (s = 127 ? (k-procrun ["/proc/self/exe" "lush"]) s))
       (: pp (k-prog ["pier" "--here"])
          pr (two? pp ? pp (k-prog ["lush"]))

@@ -1047,7 +1047,7 @@ $(k_espd)/EFI/BOOT/$(k_efiname) $(k_espd)/love.elf:
 $(k_espd)/love.cmd: Makefile
 	@echo '$(t_sh)	'$@
 	@mkdir -p $(dir $@)
-	@echo 'src/inle/uefi/native.l test/kernel/all.l' > $@
+	@echo '-l src/inle/uefi/native.l -l test/kernel/all.l' > $@
 # test_uefi_stay's ESP: the kernel stays the firmware's guest, love.cmd runs
 # test/kernel/stay.l, and boot.l names efihello.efi for the menu to start
 k_stayd = $(ko)/esp-stay-$a
@@ -1071,7 +1071,7 @@ $(k_stayd)/EFI/BOOT/$(k_efiname) $(k_stayd)/love.elf $(k_stayd)/boot.l $(k_stayd
 $(k_stayd)/love.cmd: Makefile
 	@echo '$(t_sh)	'$@
 	@mkdir -p $(dir $@)
-	@echo 'test/kernel/stay.l' > $@
+	@echo '-l test/kernel/stay.l' > $@
 uefi: $(ko)/esp-$a/EFI/BOOT/$(k_efiname) $(ko)/esp-$a/love.elf
 	@echo "uefi: $(ko)/esp-$a is an ESP -- copy it to a FAT32 partition, or"
 	@echo "      qemu-system-$(uname_$a) -drive format=raw,file=fat:rw:$(ko)/esp-$a ..."
