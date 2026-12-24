@@ -1,11 +1,12 @@
 ; prel.l's sections laid by uu2src from the decisions test/uu*.l prove: boxset and hoist from
-; test/uubox.l, the monadic factoring from test/uumono.l. it runs after test/00-init.l
-; test/uu.l and those files; `make boxgen` writes prel.l's blocks, and test_uuproof's
-; test/proof/uu/gen.l holds prel.l to them
+; test/uubox.l, the monadic factoring from test/uumono.l, @'s decision dag from test/uupat.l.
+; it runs after test/00-init.l test/uu.l and those files; `make boxgen` writes prel.l's
+; blocks, and test_uuproof's test/proof/uu/gen.l holds prel.l to them
 ; a section: [the prefix its names wear, its roots, the file that proves it]
 (: boxgen-bx ["bxg-" '(bxsetf bxhoistf) "test/uubox.l"]
    boxgen-mf ["mfg-" '(mfac) "test/uumono.l"]
-   boxgen-sections [boxgen-bx boxgen-mf]
+   boxgen-pd ["pdg-" '(pdtree) "test/uupat.l"]
+   boxgen-sections [boxgen-bx boxgen-mf boxgen-pd]
    (boxgen-nom s n) (nom (s 0 + show n))
    ; uu's list words are love's own once laid
    (bg-ul v) (v @ ('in 'lcons _ x t) (x . bg-ul t) ())
