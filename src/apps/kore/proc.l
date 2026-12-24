@@ -250,8 +250,8 @@
                 (put o 37, put o d)),
              go (k + 2))))))
        (go 0))
-   (udt-when w)                        ; -d's date, through u.l's udate
-    (udate w (clock 0) @ v (charm? v ? v (udie 1 ("date: invalid date '" + w + "'"))))
+   (udt-when w zf)                     ; -d's date, through u.l's udate
+    (udate w (clock 0) zf @ v (charm? v ? v (udie 1 ("date: invalid date '" + w + "'"))))
    (date-main as)
     (: u {'u 0}
        (fl a when fmt)
@@ -268,9 +268,9 @@
            ((0 < tally <a) && (<a 0 = 43)) (fl >a when (snip <a 1 #<a))
            (udie 1 ("date: cannot set the clock (" + <a + ")")))
        p (fl as () ())
-       ms (charm? <p ? <p (clock 0))
        fmt (string? <>p ? <>p "%a %b %e %H:%M:%S %Z %Y")
        zone (u 'u ? tz-utc (tz-zone 0))
+       w <p ms (? (w = ()) (clock 0) (charm? w) w (w zone))    ; -d waits for its zone, -u may follow it
        (say out (udatez fmt ms (zone (ms // 1000))), put out 10, flush out, 0))
 
    ; -- cal: a month, laid out on 'cal's rows. `cal` alone is this month, `cal M Y` a

@@ -450,10 +450,13 @@ rather than as an error.
 
 ## the clock (src/apps/kore/proc.l)
 
-**UTC and only UTC.** There is no tz database in this tree, so localtime IS gmtime — the same
-call moonlibc made, for the same reason. `date -u` is taken and changes nothing. `-d @SECONDS` and
-`-r FILE` name a moment other than now, which is also the only thing that makes the tool gateable
-against GNU at all; the gate runs the oracle under `TZ=UTC`. The calendar itself is Hinnant's
+`date` prints in the zone TZ names, else /etc/localtime: a TZif file, or a posix rule; `-u`, an
+empty TZ or nothing readable is UTC. `-d` reads its date in that zone too, as `touch -d` does,
+unless a zone is spelled (`Z`, `+0200`) or it is `@SECONDS`. Days and months move the wall clock,
+hours the moment; a time the clock skips is refused, and one it tells twice is the one glibc
+picks. One known difference: with a spelled zone and days to add, GNU's sum can shift where the
+*local* clock changes, ours does not. The other tools' times (`ls -l`, `stat`, `who`, `uptime`)
+are UTC still. The calendar itself is Hinnant's
 exact integer civil-from-days in core.l (`ucivil`/`udays`, lawed by the round trip), which stat's
 `%y` reads too.
 

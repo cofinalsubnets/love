@@ -444,7 +444,7 @@
        rs (rf ? (stat rf))
        _ (!rf || two? rs ? () (udie 1 ("touch: cannot stat " + rf)))
        ms (? rf <>rs
-             dw (udate dw (clock 0) @ v (charm? v ? v (udie 1 ("touch: invalid date format '" + dw + "'"))))
+             dw (udate dw (clock 0) (cite 'kore 'tz-zone @ z (z ? (z 0) (_ \ [0]))) @ v (charm? v ? v (udie 1 ("touch: invalid date format '" + dw + "'"))))
              ())
        (one q ok)
         (: there (two? (stat q))

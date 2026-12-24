@@ -175,6 +175,25 @@ TZ=UTC0 korerun date -d 'no such date' +%s > /dev/null 2>&1; r=$?; [ $r -eq 1 ] 
 # date's own spelling read back, -d glued; a lone weekday is refused
 [ "$(TZ=UTC0 korerun date "-dThu Jan  1 00:00:00 UTC 2026" +%s)" = 1767225600 ] || fail "kore date -dDATE glued"
 TZ=UTC0 korerun date -d thu +%s > /dev/null 2>&1; r=$?; [ $r -eq 1 ] || fail "kore date -d of a weekday alone (rc $r)"
+# ..and in a zone with clock changes: fields are local, days keep the wall clock and hours do
+# not, a skipped time is refused or slid past, a told-twice one is glibc's, a spelled zone wins
+for z in America/New_York Europe/Berlin Asia/Kolkata "EST5EDT,M3.2.0,M11.1.0" "XYZ-3:30" ""; do
+  case $z in */*) [ -f "/usr/share/zoneinfo/$z" ] || continue ;; esac
+  for d in "2026-12-24" "2026-07-04 12:34:56" "Jul 4 2026" "2026-07-04T12:00Z" "2026-07-04 12:00 +0200" "@0" "@0 1 day" \
+           "2026-03-08 02:30" "2026-03-08 02:30 1 month" "2026-03-07 02:30 1 day" "2026-03-09 02:30 1 day ago" \
+           "2026-03-07 12:00 24 hours" "2026-03-07 12:00 1 day" "2026-11-01 01:30" "2026-11-02 01:30 1 day ago" \
+           "2026-10-31 12:00 24 hours" "2026-10-25 02:30" "2026-03-29 02:30" "2026-01-15 12:00 6 months" "00:00 24 hours"; do
+    TZ=$z LC_ALL=C date -d "$d" '+%F %T %z %s' > "$g" 2>/dev/null; gr=$?
+    TZ=$z korerun date -d "$d" '+%F %T %z %s' > "$o" 2>/dev/null; r=$?
+    [ $r -eq $gr ] || fail "kore TZ='$z' date -d '$d' (exit $r, GNU's $gr)"
+    same "TZ='$z' date -d '$d'"
+  done
+  for d in "5 months ago" "6 months" "yesterday"; do
+    [ "$(TZ=$z date -d "$d" '+%F %z')" = "$(TZ=$z korerun date -d "$d" '+%F %z')" ] || fail "kore TZ='$z' date -d '$d'"
+  done
+done
+[ "$(TZ=JST-9 korerun date -d 2026-07-04 -u +%s)" = 1783123200 ] || fail "kore date: a -u after -d"
+TZ=JST-9 korerun touch -d "2026-07-04 12:00" "$ho/.tdd" && [ "$(stat -c %Y "$ho/.tdd")" = 1783134000 ] || fail "kore touch -d in a zone"
 TZ=UTC0 korerun touch -d "2024-01-02 10:30" "$ho/.tdd" && [ "$(stat -c %Y "$ho/.tdd")" = 1704191400 ] || fail "kore touch -d DATE"; rm -f "$ho/.tdd"
 # du's long options, -L, -x, --apparent-size, -0; rows sorted (gnu walks readdir order)
 U=$PWD/$ho/.duf; rm -rf "$U"; mkdir -p "$U/t/a/b" "$U/t/c" "$U/outside"
