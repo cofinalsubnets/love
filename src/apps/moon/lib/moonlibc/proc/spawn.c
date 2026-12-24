@@ -52,30 +52,36 @@ static size_t sp_words(char *b, char *const *v) {   /* laid at b if b */
     n += k; }
   return n; }
 
-static long sp_inle(char const *f, posix_spawn_file_actions_t const *fa,
+/* the attributes go first, as the call's ops 3 (setsid) and 4 (setpgid); an open's tty is
+   claimed after it (op 5) as the child's own open would claim it */
+static long sp_inle(char const *f, posix_spawn_file_actions_t const *fa, posix_spawnattr_t const *at,
                     char *const *av, char *const *ev) {
-  int n = fa ? fa->n : 0, opened = 0;
+  int n = fa ? fa->n : 0, opened = 0, k = 0;
+  short fl = at ? at->flags : 0;
   size_t fn = strlen(f) + 1, wn = fn + sp_words(NULL, av), en = sp_words(NULL, ev);
   char *w = malloc(wn), *e = malloc(en + 1);
-  int *op = malloc((size_t) (n + 1) * 3 * sizeof *op), *tmp = malloc((size_t) (n + 1) * sizeof *tmp);
+  int *op = malloc((size_t) (2 * n + 3) * 3 * sizeof *op), *tmp = malloc((size_t) (n + 1) * sizeof *tmp);
   long r = w && e && op && tmp ? 0 : -ENOMEM;
+  if (!r && fl & POSIX_SPAWN_SETSID) op[k++] = 3, op[k++] = 0, op[k++] = 0;
+  if (!r && fl & POSIX_SPAWN_SETPGROUP) op[k++] = 4, op[k++] = 0, op[k++] = (int) at->pgroup;
   for (int i = 0; !r && i < n; i++) {
     struct __spawn_act const *a = &fa->a[i];
     int src = a->src;
     if (a->kind == 3) {
-      if ((src = open(a->path, a->flags | O_CLOEXEC, a->mode)) < 0) { r = -errno; break; }
+      if ((src = open(a->path, a->flags | O_CLOEXEC | O_NOCTTY, a->mode)) < 0) { r = -errno; break; }
       tmp[opened++] = src; }
-    op[3 * i] = a->kind == 2 ? 2 : 1, op[3 * i + 1] = a->fd, op[3 * i + 2] = src; }
+    op[k++] = a->kind == 2 ? 2 : 1, op[k++] = a->fd, op[k++] = src;
+    if (a->kind == 3 && !(a->flags & O_NOCTTY)) op[k++] = 5, op[k++] = a->fd, op[k++] = 0; }
   if (!r) {
     memcpy(w, f, fn), sp_words(w + fn, av), sp_words(e, ev);
-    r = sc6(NR_inle_spawn, (long) w, (long) wn, (long) e, (long) en, (long) op, (long) n * 12); }
+    r = sc6(NR_inle_spawn, (long) w, (long) wn, (long) e, (long) en, (long) op, (long) k * 4); }
   while (opened) close(tmp[--opened]);
   free(w), free(e), free(op), free(tmp);
   return r; }
 
 static int sp_go(pid_t *pid, char const *f, posix_spawn_file_actions_t const *fa,
                  posix_spawnattr_t const *at, char *const *av, char *const *ev, int path) {
-  long r = sp_inle(f, fa, av, ev ? ev : environ);
+  long r = sp_inle(f, fa, at, av, ev ? ev : environ);
   if (r != -ENOSYS) {
     if (r < 0) return (int) -r;
     if (pid) *pid = (pid_t) r;
@@ -84,6 +90,7 @@ static int sp_go(pid_t *pid, char const *f, posix_spawn_file_actions_t const *fa
   if (c < 0) return errno;
   if (!c) {
     short fl = at ? at->flags : 0;
+    if (fl & POSIX_SPAWN_SETSID && setsid() < 0) _exit(127);
     if (fl & POSIX_SPAWN_SETPGROUP && setpgid(0, at->pgroup)) _exit(127);
     if (fl & POSIX_SPAWN_SETSIGMASK) sigprocmask(SIG_SETMASK, &at->mask, NULL);
     if (fl & POSIX_SPAWN_SETSIGDEF)
