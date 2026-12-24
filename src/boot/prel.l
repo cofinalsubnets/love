@@ -1105,7 +1105,7 @@
                   (two? b) ()
                   (a == b))
    ; a size in lowered nodes: each && operand past the first lowers to a let and a ?, (: b t (? b R b))
-   (cost x) (atom? x ? 1 (foldl (\ n e (n + cost e)) (<x = '&& ? 4 * #>x - 3 1) x))
+   (cost x) (atom? x ? 1 (foldl (\ n e (n + cost e)) (<x = '&& ? (4 * #>x - 3) 1) x))
    (flat cs els) ('? . (catmap (c \ [(pand (<c + c 2)) <>c]) cs) + [els])
    ; exclusive answers: x = 'a, x = 'b, x = () and two? x hold at most one at a time
    (kon? c) (c == () || two? c && <c = '\ && two? >c && atom? >>c && nom? <>c)

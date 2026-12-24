@@ -48,3 +48,9 @@
    (out rs v) (: nm (map cap rs) (map (k \ nm (k - 1)) v))
    ls (bx-gen 11 400)
  (test (all (rs \ out rs (gen 0 (ag-in rs)) = bx-laid rs && out rs (gen 1 (ag-in rs)) = bx-dec (hq (bx-enc rs))) ls)))
+
+; prel.l's cost counts a form's nodes, an (&& ..) beside them what its lowering adds
+(: B (filter (f \ two? f && <f == ': && <>f == 'gone) (reads (open "src/boot/prel.l" "r")) @ [b] b ())
+   (prs bs) (atom? bs || atom? >bs ? () ([<bs <>bs] . prs >>bs))
+   cost (ev (': . catmap 1 (filter (r \ two? <r && <<r == 'cost) (prs >B)) + ['cost]))
+ (test (1 = cost 'a) (4 = cost '(a b c)) (8 = cost '(&& a b)) (17 = cost '(? (&& a b c) x y))))
