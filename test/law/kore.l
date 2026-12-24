@@ -274,7 +274,11 @@
       (udf-esc "trail\\04" = "trail\\04")
       ; time's two places, rounded to nearest
       (utsec 0 = "0.00") (utsec 5000 = "0.01") (utsec 4999 = "0.00")
-      (utsec 1000000 = "1.00") (utsec 340000 = "0.34") (utsec 90200000 = "90.20")))
+      (utsec 1000000 = "1.00") (utsec 340000 = "0.34") (utsec 90200000 = "90.20")
+      ; mount -o: a flag's a bit, the rest the fs's own options, in their order
+      (umnt-bits ["ro" "nosuid"] = 3) (umnt-bits ["subvol=a" "rw"] = 0) (umnt-bits () = 0)
+      (umnt-data ["ro" "subvol=a" "nodev" "compress=zstd"] = "subvol=a,compress=zstd")
+      (umnt-data ["ro" "noexec"] = "")))
 
 ; --- the expr floor (expr.l): values are texts, numeric where wanted; division truncates ---
 (: (e as) (<(ex-parse 0 as))

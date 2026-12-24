@@ -413,6 +413,8 @@
             (gripe "(cpp-if ()) has no arms -- C has no #if without a condition")
            (<x = 'restrict && !(cptr? <>x))
             (gripe "(restrict t) -- C restricts only a pointer")
+           (<x = 'sexpr && (<>>x @ ['call ['var n] _] (elem n '("__divsc3" "__divdc3" "__divxc3" "__divtc3")) 0))
+            (gripe "(sexpr .. (call __div?c3 ..)) -- a complex quotient's helper is undeclared in C")
            (:- (kids >x) (kids (e . u))
             (: v (two? e ? (name? <e ? (go e) (kids e))) (v || kids u)))))
 

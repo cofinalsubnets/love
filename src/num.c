@@ -52,8 +52,8 @@ static love_inline flo_t twin_mod(word x) {   // |z|
  return love_sqrt(re * re + im * im); }
 static lvm_t lvm_band_slow, lvm_bor_slow, lvm_bxor_slow, lvm_mul_cart, lvm_mul_rep;
 
-// `*` repeat lane: sequence * n is |n| copies joined; an inexact count answers (), which
-// composes since those classes are closed under *
+// `*` repeat lane: sequence * n is n copies joined; an inexact count or one under 0 answers (),
+// which composes since those classes are closed under *
 static lvm(lvm_mul_rep) {
  word a = Sp[0], b = Sp[1];
  bool aseq = strp(a) || chainp(a);
@@ -63,9 +63,10 @@ static lvm(lvm_mul_rep) {
  uintptr_t n;
  if (charmp(cnt)) {
    intptr_t v = getcharm(cnt);
-   n = (uintptr_t) (v < 0 ? -v : v); }
- else n = (uintptr_t) maxcharm;                      // |big|: refused below
- // the apcap rule (prel.l): refused here, as Hp + n in Have() can wrap and read as room
+   if (v < 0) love_musttail return Push(ZeroPoint);
+   n = (uintptr_t) v; }
+ else n = (uintptr_t) maxcharm;                      // a big: refused below
+ // refused here, as Hp + n in Have() can wrap and read as room
  if (n > words_max) love_musttail return Push(ZeroPoint);
  if (chainp(seq)) {
   if (!n) love_musttail return Push(ZeroPoint);
@@ -998,12 +999,13 @@ static lvm(lvm_where) {
   if (m->type == love_R ? tray_get_flo(m, i) != 0 : tray_get_int(m, i) != 0) p[j++] = (intptr_t) i;
  love_musttail return Answer(word(v)); }
 
-// (iota n): 0..n-1, the array twin of `jot`
+static intptr_t saturate(word);
+// (iota n): 0..n-1, the array twin of `jot`; a size, so a leaf n saturates as jot's does
 lvm(lvm_iota) {
  word nx = Sp[0];
  if (packp(nx) && tray(nx)->rank && tray(nx)->type <= love_R) love_musttail return Ap(lvm_where, g);
- if (!charmp(nx) || getcharm(nx) < 0) love_musttail return Answer(ZeroPoint);
- uintptr_t n = (uintptr_t) getcharm(nx),
+ if (!leafp(nx)) love_musttail return Answer(ZeroPoint);
+ uintptr_t n = (uintptr_t) saturate(nx),
            bytes = tray_bytes(love_Z, 1, n);
  Have(b2w(bytes));
  struct tray *v = (struct tray*) Hp;

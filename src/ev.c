@@ -951,13 +951,23 @@ lvm(lvm_index) {
 #define NumapHave(self) if (Sp < Hp + 2) { \
  Pack(g); g = please(g, 2); if (!ok(g)) love_musttail return Ap(_lvm_raise, g); \
  Unpack(g); love_musttail return Ap(self, g); }
+// a head of 1 answers its operand and 0 answers 1, by value, ahead of num-ap
+#define NumapId(n, x) ((n) == putcharm(1) ? (x) : putcharm(1))
+#define NumapK(n) ((n) == putcharm(1) || (n) == zero)
 static lvm(lvm_numap) {
+ if (NumapK(Sp[1])) {
+  Sp[1] = NumapId(Sp[1], Sp[0]), Sp += 1, Ip += 1;
+  love_musttail return Continue(); }
  NumapHave(lvm_numap);
  word h = hot_hook(g->hook[hook_numap]);
  word n = Sp[1], x = Sp[0], *dst = Sp - 2, ret = word(Ip + 1);
  dst[0] = n, dst[1] = h, dst[2] = x, dst[3] = ret;
  Sp = dst; Ip = (union u*) numap_drive; love_musttail return Continue(); }
 static lvm(lvm_numtap) {
+ if (NumapK(Sp[1])) {
+  word *r = &Sp[getcharm(Ip[1].x) + 2], k = *r;
+  *r = NumapId(Sp[1], Sp[0]), Sp = r, Ip = cell(k);
+  love_musttail return Continue(); }
  NumapHave(lvm_numtap);
  word h = hot_hook(g->hook[hook_numap]);
  word fs = getcharm(Ip[1].x), n = Sp[1], x = Sp[0], *dst = &Sp[fs + 2] - 3, ret = Sp[fs + 2];
@@ -1170,6 +1180,11 @@ lvm(lvm_apo_miss) {
  word f = Sp[n];
  if (evenp(f) && cell(f)[0].ap == lvm_cur && (size_t) getcharm(cell(f)[1].x) > n)   // a cur of more: its partial
   love_musttail return Ap((tail ? lvm_tpart : lvm_part), g);
+ if (n == 1 && NumapK(f)) {                          // a head of 1 or 0, as lvm_numap answers it
+  word r = NumapId(f, Sp[0]);
+  if (tail) Sp += 2 + drop, Ip = cell(Sp[0]), Sp[0] = r;
+  else Sp[1] = r, Sp += 1, Ip += 2;
+  love_musttail return Continue(); }
  size_t S = 2 * n + 4;
  Have(S + Width(struct tag));
  union u *k = cell(Hp), *j = k;

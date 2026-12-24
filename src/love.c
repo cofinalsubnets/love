@@ -201,7 +201,7 @@ static struct g *ini_0(struct g*g, uintptr_t len0) {
   M[6].x = ZeroPoint;   // help: () until the first (hear f)
   M[7].x = ZeroPoint;   // stdio: () until the first (wear l)
   g->tasks = tagthread(M, 8);
-  g->parked = NULL, g->flags = GfRefill;   // the first block walks once
+  g->parked = NULL, g->ended = NULL, g->flags = GfRefill;   // the first block walks once
   // book[zero] = macro: the macro table has no field of its own
   g = push(g, 1, zero);
   g = mapput(g);                     // -> sp[0] = book
@@ -521,7 +521,7 @@ op11(lvm_strp, strp(Sp[0]) ? putcharm(1) : zero)
 static lvm(lvm_snip) {
  intptr_t i = oddp(Sp[1]) ? getcharm(Sp[1]) : 0,
           j = oddp(Sp[2]) ? getcharm(Sp[2]) : 0;
- if (Sp[0] == ZeroPoint) Sp[2] = ZeroPoint;
+ if (Sp[0] == ZeroPoint || !oddp(Sp[1]) || !oddp(Sp[2])) Sp[2] = ZeroPoint;   // a bound is an exact index
  else if (chainp(Sp[0]) && !nomp(Sp[0])) {
   intptr_t n = (intptr_t) llen(Sp[0]);
   i = max(i, 0), i = min(i, n);
@@ -568,27 +568,30 @@ static lvm(lvm_snip) {
    Sp[2] = (word) t; } }
  love_musttail return Nextp(1, 2); }
 
-// (sits? s i t): (= t (snip s i (i + #t))) in place; an empty t is 1 anywhere
+// (sits? s i t): (= t (snip s i (i + #t))) in place; an empty t is 1 anywhere, and an i that is
+// no exact index answers ()
 static lvm(lvm_sitsp) {
  word v = zero;
- if ((strp(Sp[0]) || caskp(Sp[0])) && strp(Sp[2])) {
+ if (!oddp(Sp[1])) v = ZeroPoint;
+ else if ((strp(Sp[0]) || caskp(Sp[0])) && strp(Sp[2])) {
   struct str *s = bytes_of(Sp[0]), *t = str(Sp[2]);
-  intptr_t i = oddp(Sp[1]) ? getcharm(Sp[1]) : 0, m = (intptr_t) len(t);
+  intptr_t i = getcharm(Sp[1]), m = (intptr_t) len(t);
   if (!m || (0 <= i && i + m <= (intptr_t) len(s) && !memcmp(txt(s) + i, txt(t), (size_t) m))) v = putcharm(1); }
  love_musttail return Answerp(2, v); }
 
 // (subidx s t i): the first index >= i where t, a text or one charm, sits in s, or -1; an empty t
-// is at i while i <= #s
+// is at i while i <= #s. an i that is no exact index answers ()
 static lvm(lvm_subidx) {
  intptr_t r = -1;
+ if (!oddp(Sp[2])) love_musttail return Answerp(2, ZeroPoint);
  if (strp(Sp[0]) && oddp(Sp[1])) {
   struct str *s = str(Sp[0]);
-  intptr_t n = (intptr_t) len(s), c = getcharm(Sp[1]), i = oddp(Sp[2]) ? max(getcharm(Sp[2]), 0) : 0;
+  intptr_t n = (intptr_t) len(s), c = getcharm(Sp[1]), i = max(getcharm(Sp[2]), 0);
   char const *p = 0 <= c && c < 256 && i < n ? memchr(txt(s) + i, (int) c, (size_t) (n - i)) : NULL;
   if (p) r = p - txt(s); }
  else if (strp(Sp[0]) && strp(Sp[1])) {
   struct str *s = str(Sp[0]), *t = str(Sp[1]);
-  intptr_t n = (intptr_t) len(s), m = (intptr_t) len(t), i = oddp(Sp[2]) ? getcharm(Sp[2]) : 0;
+  intptr_t n = (intptr_t) len(s), m = (intptr_t) len(t), i = getcharm(Sp[2]);
   if (!m) r = i <= n ? i : -1;
   else for (intptr_t k = max(i, 0); k + m <= n; k++) {
    char const *p = memchr(txt(s) + k, txt(t)[0], (size_t) (n - m - k + 1));

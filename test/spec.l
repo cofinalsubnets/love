@@ -8,8 +8,10 @@
  (1 = 0 5) (5 = 1 5)                              ; 0 is const-1, 1 is the identity
  (1 = 0 0) (7 = 0 0 7)                            ; const of const is the identity
  (8 = 3 2) (262144 = 2 3 4)                       ; (n x) = x**n; the tower (2 3 4) = 4**(3**2)
- (12 = 3 (+ 1) 9) ('(2 3 4) = map (+ 1) '(1 2 3)) ; (n f) composes f ($ n) times; currying is partial application
- (10 = -3 (+ 1) 10) (13 = 2.5 (+ 1) 10)           ; the count saturates: (-3 f) = (0 f) = 1; a float ceils
+ (12 = 3 (+ 1) 9) ('(2 3 4) = map (+ 1) '(1 2 3)) ; (n f) composes f n times; currying is partial application
+ (() = (-3 (+ 1))) (() = (2.5 (+ 1)))             ; only a natural composes: a head under 0 or a float is ()
+ (6 = (2 * 3) (+ 1) 0) (6 = 2 (3 (+ 1)) 0)        ; (a * b) f = a (b f) for naturals a b ..
+ (() = (2 * 2.5) (+ 1)) (() = 2 (2.5 (+ 1)))      ; .. and on both sides of a float, as (n ()) is ()
  (0.5 = -1 2) (3.0 = (1 / 2) 9))                  ; ... but exponents don't: (-1 x) = 1/x; (1/2 x) = sqrt x
 
 ; --- three special forms --- `:` letrec*/sequence, `?` cond, `\` lambda (one operand: quote).
@@ -210,7 +212,7 @@
 ; --- + and * are generic --- + adds numbers, joins strings, appends lists; `-` is numeric only.
 ; mixed bands degenerate: a number meets text or a chain as that band's unit. names are points: +
 ; is their join (the greater stands, () the bottom) and the identity against every other band;
-; absent under *. `*` is repeated `+`; the count saturates.
+; absent under *. `*` is repeated `+`, by a natural count.
 (test
  ("abcd" = "ab" + "cd") ("x" = "x" + 66) ('ef = 'ef + 'ef) ('ef = 'ef + 'ab) ('ef = 'ab + 'ef) ("ab" = "ab" + 'ef)
  ('ef = 'ef + ()) ('ef = () + 'ef) ('ef = mint 0 + 'ef) ('ef = 'ef + mint 0)   ; () and a bare mint sit below every name
@@ -224,7 +226,7 @@
  ("@(1 2)" = show ('ef + @(1 2))) ("@(1 2)" = show (@(1 2) + 'ef))
  ((x \ x) = () + (x \ x)) (2 = (((x \ x) + (x \ x)) (n \ n + 1) 0))            ; + on two hots is church add
  ("ababab" = "ab" * 3) (() = 'xy * 2) ('(1 2 1 2) = '(1 2) * 2) !("ab" * "cd") ; a name is absent under *
- ("ababab" = "ab" * -3) !("ab" * 2.5) !('(1 2) * 0)                            ; an exact count acts by magnitude; an inexact one is no count
+ !("ab" * -3) !('(1 2) * -1) !("ab" * 2.5) !("ab" * 3.0) !('(1 2) * 0)         ; a count is a natural: one under 0 or inexact is no count
  (() = () * 5) (() = 5 * ()) (() = "ab" * ()) (() = () * "ab")                 ; () is the zero: it annihilates *
  (() = '(1 2) * mint 0) (() = () * ()) (() = () * @(1 2 3))
  ("" = "ab" * 0) (() = () * (x \ x))                                           ; but the number 0 counts: zero copies, the kind's empty
@@ -323,7 +325,8 @@
  (3 = (peep (star-tray '(2 2) '(1 2 3 4)) '(1 0) -1)) (all id (@(11 22 33) = @(1 2 3) + @(10 20 30)))
  (all id (@(2 4 6) = @(1 2 3) * 2)) (gem-tray = (tier ((star-tray '(2) 0) + 1.5))) (star-tray = (tier ((star-tray '(3) 0) < 1)))
  (60 = (net @(10 20 30))) (30 = (amax @(10 30 20))) (5 = (net 5)) (all id (1 < 2))
- (all id (@(0 1 2) = (iota 3))) (star-tray = (tier (iota 3))) !(iota 0) !(iota -1) (4950 = (net (iota 100)))   ; iota: jot's range as a z-array
+ (all id (@(0 1 2) = (iota 3))) (star-tray = (tier (iota 3))) !(iota 0) !(iota -1) (4950 = (net (iota 100)))
+ (all id (iota 3 = iota 2.5)) (all id (iota 3 = iota 3.0)) (0 = #(iota -2.5))                                     ; a size saturates, as ^'s   ; iota: jot's range as a z-array
  (all id (@(2.0 3.0) = ((1 / 2) @(4.0 9.0)))) (all id (@(3.5 5.5) = @(7 11) / 2)) (all id (@(3 5) = @(7 11) // 2))
  (all id (@(4 6) = @(8 12) / 2)) !(star-tray '(3) 0) ("@(10 20 30)" = show @(10 20 30))
  (all id (@(10 20 30) = (galaxy 3 [10 20 30]))) !(@(1 2 3) + @(1 2))
@@ -420,6 +423,8 @@
  ("bidden" = (snip "forbidden planet" 3 9)) !("hi" 9)
  ; an empty answer keeps its kind; only a non-text input answers 0
  ("" = (snip "abc" 1 1)) ("" = (snip "" 0 5)) (0 = (snip 0 0 5))
+ (() == snip "abc" 0 2.0) (() == snip "abc" 1.0 2) (() == snip '(1 2 3) 0 ()) ("ab" = snip "abc" -2 2)   ; a bound is an exact index
+ (() == sits? "abc" 1.0 "b") (() == subidx "abc" "b" 0.0) (1 = subidx "abc" "b" -4)
  ("" = "" + "") ("" = (string ())) ("" = (string ""))
  ("" = slurp (jug 0)) ("" = slurp (tap ())) ("" = slurp 42)
  ("" = (puts "")) (0 = (puts 0))                                                           ; an empty operand writes nothing, answering itself
@@ -555,7 +560,7 @@
 ; a missing name raises (scare 'missing nom), at a closure's define, not its call. (trap f x n)
 ; answers (f x), or (n a b) on a scare; nothing unwinds, so cleanup goes in n or `mind`: (mind f x c)
 ; fires c on the way out either way and lets the condition ride on. a bare (k v) skips every c.
-; numeral compose counts and the power lane's result size are capped by the `apcap` box.
+; a numeral head has no cap: a big compose count is a long loop, a big power a big number.
 (test
  (3 = (ev '(+ 1 2))) (lit? ev) (41 = call-cc (k \ k 41)) (42 = 1 + call-cc (k \ 41))
  ('(boom 7) = trap (_ \ scare 'boom 7) () (a \ b \ [a b])) (3 = (trap (+ 1) 2 welp))

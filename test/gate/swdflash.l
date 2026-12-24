@@ -4,7 +4,8 @@
 ;   love swdflash.l CHIP BASE IMAGE run PROBE..     reset, and let it run free
 ;   love swdflash.l CHIP BASE IMAGE ram PROBE..     write it to sram at BASE and run it there
 ; a probe is `lovswd TTY` (the love swd probe), `gpio CHIP SWCLK SWDIO NRST` (linux's gpio
-; character device, the lines by offset) or `dap HIDRAW` (a cmsis-dap's hid interface, daplink's).
+; character device, the chip by its label or its path, the lines by offset) or `dap HIDRAW` (a
+; cmsis-dap's hid interface, daplink's).
 ; one flasher a chip: stm32f4, nrf52, rp2040. an rp2040 is reached by multidrop (core 0) and
 ; halted where it runs, since run held low holds its debug port too, and run is a pulse on run
 (borrow "swd.l")

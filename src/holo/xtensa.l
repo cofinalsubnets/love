@@ -251,6 +251,6 @@
          (kind = 'l32r && !(-262144 <= target - ((site + 3) >> 2 << 2) < 0)) ()
          (xt-patch kind target site width (kind @ 'l32r (bs 0 >> 4 & 15) 0)))
 
-   xt {'lower xt-lower 'patch xt-patch 'refix xt-refix 'nop '(240 32 0)}
+   xt {'lower xt-lower 'patch xt-patch 'refix xt-refix 'nop '(240 32 0) 'lowstate 1}   ; a branch lays from xt-flags
    (defbackend 'xtensa xt))
 ) ; module 'holo

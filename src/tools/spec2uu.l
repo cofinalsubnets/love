@@ -201,7 +201,7 @@
               (<x @ 'show (tshow <>x)
                     'string (? (intv? <>x) ["sbyte" (tv <>x)] (<>x = ()) (bytes "") (ttl <>x))
                     '+ ['app (ttl <>x) (ttl <>>x)]
-                    '* ["srep" ["Z.abs_nat" (tv <>>x)] (ttl <>x)]
+                    '* ["srep" ["Z.to_nat" (tv <>>x)] (ttl <>x)]
                     'snip ["snip" (tv <>>x) (tv <>>>x) (ttl <>x)]
                     'pin ["spin" (tv <>>x) (tv <>>>x) (ttl <>x)]
                     (ttl <>x)))                             ; string, nom, intern: the spelling itself
@@ -360,7 +360,7 @@
                                   (intv? <>>x) (tl <>x)
                                   ['app (tl <>x) (tl <>>x)])                          ; list append
                    (h = '*)  (arr? x ? ["vscale" (tv <>>x) (tl <>x)]                   ; array scale
-                                  ["srep" ["Z.abs_nat" (tv <>>x)] (tl <>x)])          ; list repeat
+                                  ["srep" ["Z.to_nat" (tv <>>x)] (tl <>x)])           ; list repeat, by a natural
                    (h = '//) ["vquot" (tv <>>x) (tl <>x)]
                    (h @ 'map    ["map" (tfn <>x) (tl <>>x)]
                         'filter ["filter" (tfb <>x) (tl <>>x)]
