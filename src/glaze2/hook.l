@@ -9,7 +9,7 @@
 (: cg (cite 'guts)  cgp (cg 'pick)  cgk (cg 'peek)  dir2 (\ a b a)  gv (cg 'gv)  stack (cg 'stack)  cbname (cg 'cbname)  cbm (cg 'cbm)  cbkind (cg 'cbkind)  cbout (cg 'cbout)  miss (mint 0)  cofm (mint 0)
    ; past cap vlo forms (G2CAP) a lambda declines
    g2cap (getenv "G2CAP" @ v (string? v && 0 < #v ? (read v) 1000))   ; not cap: the accessor, which @ patterns call by name
-   g2st {'lam 0 'fs 0 'nat 0 'nb 0 'nocore 0 'hole 0 'ihole 0 'inner 0 'sib 0 'gfwd 0 'gin 0 'big 0 'bad 0 'spill 0 'scare 0 'busy 0 'shadow 0 'back 0 'loop 0 'self 0 'cof 0 'cofn 0}
+   g2st {'lam 0 'fs 0 'nat 0 'nb 0 'nocore 0 'hole 0 'ihole 0 'inner 0 'sib 0 'gfwd 0 'gin 0 'big 0 'bad 0 'spill 0 'scare 0 'busy 0 'shadow 0 'back 0 'loop 0 'self 0 'cof 0 'cofn 0 'trm 0}
    (bump k n) (pin g2st k (g2st k + n))
    ; the frame's primitives: a closure is its entry applied to its captures in turn. a truth is
    ; nil? of nil?, by values, so one laid calls the builtins and never the primitive it is
@@ -43,7 +43,7 @@
         (inglob (y 3)) (bump 'gin 1, e)
         (r == ()) (bump 'gfwd 1, e)
         (any (f \ <f == 'vcapset) (r 'fs)) (bump 'hole 1, e)
-        (: o {'mk (_ \ mint 0) 'row row 'w (row 'word) 'ro (reach-offset 0) 'miss 0
+        (: o {'mk (_ \ mint 0) 'row row 'w (row 'word) 'ro (reach-offset 0) 'eo (end-offset 0) 'miss 0
               ; a constant that may be this closure at a call: itself, or a native made before it
               'own (i \ (: v (r 'k i) (v == e || nat? v)))
               'dir (i \ n \ (: v (r 'k i) (? (charm? v || v == ()) 0 (n = 1) 1 (cgp 0 v == cgp 0 dir2 && cgk 1 v = n))))}
@@ -54,7 +54,7 @@
                  ex (map (p \ p @ ['k i] (r 'k i) ['q v] v ['prim n] (prims n) ['inner i] (inner (r 'l i) gz) _ (scare 'glaze2-pool p)) (fr 'pool))
                  pk (g2pool ex)
                  _ (each (zip ^#ex ex) (z \ (cof? >z ? (poke <z (cofp pk <z (>z 1)) pk) 0)))
-                 (bump 'nat 1, bump 'loop (fr 'self ? 1 0), bump 'fs #(r 'fs), bump 'nb #by, (G 'nifx) by e (fr 'ar) pk))))))
+                 (bump 'nat 1, bump 'loop (fr 'self ? 1 0), bump 'trm (fr 'trm ? 1 0), bump 'fs #(r 'fs), bump 'nb #by, (G 'nifx) by e (fr 'ar) pk))))))
    ; the core cana printed this surface from: its tail past the imports is the print's own
    (core s rt) (: cs (peep rt 'core ())  (go t is) (? (atom? t) () (assq t cs @ () (go >t (is + [<t])) p [>p is])) (go >s ()))
    ; the frame takes its captures first, ev's entry its imports: the row is laid in ev's order,
