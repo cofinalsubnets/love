@@ -131,6 +131,14 @@
          (puts "  (fsck.fat check skipped: none here)")))
    ())
 
+; a mount at time 0 stamps dos's epoch, not the clock, so a build laid at 0 is the same bytes each time
+(: rd (mkdev 70000)
+   z [<rd <>rd <>>rd 0]
+   _ (fat-mkfs z)
+   m (fat-mount z)
+   _ (fat-write m "t0" "0")
+   (test (315532800000 = fat-mtime m "t0")))           ; 1980-01-01
+
 ; a power cut mid-rm: every write past the k-th is dropped, as a cut drops them. whatever k,
 ; the file is whole or gone, never named over clusters it no longer holds
 (: body ((: (go i acc) (i < 1500 ? (go (i + 1) (acc + string [(97 + i % 26)])) acc)) 0 "")
