@@ -447,7 +447,7 @@ int hash_leaf(struct g *g, word x, uintptr_t *out, word *src) {
  if (!datp(x)) return *out = fn_hash(g, x), 0;
  switch (typ(x)) {
    case DChain: break;                            // hash_at spines a chain: a bug here
-   case DMint: { uint64_t s = mint_serial(x); return *out = (uintptr_t) (sizeof(uintptr_t) < 8 ? s ^ s >> 32 : s), 0; }
+   case DMint: { uint64_t s = mint_serial(x); return *out = rot((uintptr_t) (sizeof(uintptr_t) < 8 ? s ^ s >> 32 : s) * mix), 0; }
    case DTab: { uint64_t s = map_serial(x); return *out = (uintptr_t) (sizeof(uintptr_t) < 8 ? s ^ s >> 32 : s), 0; }
    case DNom: return *out = nom(x)->dig, 0;        // the spelling's: a serial keys order to intern history
    case DTray: {
