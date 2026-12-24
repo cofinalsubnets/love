@@ -36,10 +36,10 @@
  * exec (`fdx`) keeping 255 and closing 1023; `daemon F` ends at once, its child writing F a
  * little later; `fifo` opens a named pipe as posix does: each end waiting for the other,
  * nonblocking at once or refused, a signal breaking the wait, both ends at once, its pipe
- * outliving its name; `init`, run as pid 1, is its own child's grandchild's parent once that
- * child ends, waits it, and outlives a child's KILL, TERM and STOP sent to it; `spawn`
- * posix_spawns itself (`kid`): a new session opening a pty's slave takes it as its terminal and
- * leads it, one opening it O_NOCTTY does not, and a new group stays in the parent's session */
+ * outliving its name; `spawn` posix_spawns itself (`kid`): a new session opening a pty's slave
+ * takes it as its terminal and leads it, one opening it O_NOCTTY does not, and a new group stays
+ * in the parent's session; `init`, run as pid 1, is its own child's grandchild's parent once that
+ * child ends, waits it, and outlives a child's KILL, TERM and STOP sent to it */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
