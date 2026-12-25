@@ -68,3 +68,47 @@
                      (draw (r 0) (k - 1) ([n (r 1)] . acc))))
    cs (small + draw 11 150 ())
  (test (all (c \ agree (c 0) (c 1)) cs) (any (c \ <(mf (lhit (c 1)) (c 0)) == 1 && c 0 > 3) cs)))
+
+; prel.l's tree over the laid dag answers as its flat chain, the first clause whose tests and
+; guards hold, under every truth of the tests that keeps their exclusions, on pseudo-random
+; clause sets; and it does ask tests in a tree where that is smaller
+(: B (filter (f \ two? f && <f == ': && <>f == 'gone) (reads (open "src/boot/prel.l" "r")) @ [b] b ())
+   (prs bs) (atom? bs || atom? >bs ? () ([<bs <>bs] . prs >>bs))
+   (key r) (two? <r ? <<r <r)
+   (pd? k) (show k @ ("pdg-" + _) 1 0)
+   rows (filter (r \ memq (key r) '(same? cost kon? eqk? two1? excl? pand tree) || pd? (key r)) (prs >B))
+   tree (ev (': . catmap 1 rows + ['tree]))
+   ; tests name their heads by value, as @ lays them
+   pool (map (t \ (<t @ '= ((=) . >t) 'two? (two? . >t) t)) '((= 'a x) (= 'b x) (= () x) (two? x) (= 'a y) (two? y) (p x) (q y)))
+   xs [[0 1] [0 2] [1 2] [0 3] [1 3] [2 3] [4 5]]
+   (bit n i) (n // (i 2) % 2)
+   (keeps r) (all (p \ !(bit r (p 0) && bit r (p 1))) xs)
+   rhos (filter keeps ^256)
+   (pos t) ((: (go i) (i == #pool ? -1 (pool i = t ? i (go (i + 1)))) go) 0)
+   (ev1 f r g) (? (f == 'E) 0
+                  (two? f && <f == '?) ((: (go a) (atom? >a ? (ev1 <a r g) (ev1 <a r g ? (ev1 <>a r g) (go >>a)))) >f)
+                  (two? f && <f == '&&) (all (t \ ev1 t r g) >f)
+                  (two? f && <f == 'b) (f 1 + 1)
+                  (two? f && <f == 'g) (bit g (f 1))
+                  (f == 1) 1
+                  (bit r (pos f)))
+   (flat cs r g) ((: (go i l) (atom? l ? 0 (all (t \ bit r (pos t)) <<l && (two? (<l 2) ? (bit g i) 1) ? (i + 1) (go (i + 1) >l))) go) 0 cs)
+   (nx x) ((x * 1103515245 + 12345) % 2147483648)
+   (pick x n) ((x // 65536) % n)
+   (draw x k acc) (k == 0 ? acc
+                    (: y (nx x) n (1 + pick y 5)
+                       (cls x i a) (i == n ? [x (rev a)]
+                                    (: p (nx x) q (nx p) w (nx q) m (pick p 4)
+                                       ts ((: (tk z j l) (j == 0 ? l (: z2 (nx z) t (pool (pick z2 8)) (tk z2 (j - 1) (memq t l ? l (t . l))))) tk) q m ())
+                                     (cls w (i + 1) ([ts ['b i] (pick w 3 == 0 ? [['g i]] ())] . a))))
+                       r (cls y 0 ())
+                     (draw (r 0) (k - 1) (r 1 . acc))))
+   cs (draw 7 300 ())
+   (agree c) (: t (tree c 'E) (all (r \ all (g \ ev1 t r g == flat c r g) ^32) rhos))
+ (test (all agree cs) (any (c \ (: t (tree c 'E) (two? t && <t == '? && #t == 4 && two? (c 0 0)))) cs)))
+
+; prel.l's cost counts a form's nodes, an (&& ..) beside them what its lowering adds
+(: B (filter (f \ two? f && <f == ': && <>f == 'gone) (reads (open "src/boot/prel.l" "r")) @ [b] b ())
+   (prs bs) (atom? bs || atom? >bs ? () ([<bs <>bs] . prs >>bs))
+   cost (ev (': . catmap 1 (filter (r \ two? <r && <<r == 'cost) (prs >B)) + ['cost]))
+ (test (1 = cost 'a) (4 = cost '(a b c)) (8 = cost '(&& a b)) (17 = cost '(? (&& a b c) x y))))

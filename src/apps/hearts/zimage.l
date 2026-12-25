@@ -57,28 +57,30 @@
 
    ; --- a root ---------------------------------------------------------------
    helm-conf """
-     (service app (exec "/bin/love" "/app/run.l") (restart no))
+     (worker app (exec "/bin/love" "/app/run.l") (restart temporary))
+     ; each service under a sup of its own, temporary: one that keeps failing gives up alone
      (oneshot gadget (exec "/bin/love" "/app/gadget.l"))
-     (oneshot host (exec "/bin/love" "/app/host.l"))
-     (oneshot data (exec "/bin/love" "/app/data.l"))
-     ; boot waits on data, so no part of the card is held while its table is read again
-     (oneshot boot (after data) (exec "/bin/love" "/app/boot.l"))
-     (oneshot swap (after data) (exec "/bin/love" "/app/swap.l"))
-     ; the unpack wants more than the board has free beside wifi and sshd: swap first
-     (oneshot source (after swap) (exec "/bin/love" "/app/source.l"))
      ; the console's own session, so a ^C on the port reaches what runs there; -w keeps one
      ; shell: helm starts a group leader, so setsid forks, and a parent gone is a restart
-     (service console (after gadget)
-       (exec "/bin/love" "sh" "-c" "exec /bin/love setsid -cw /bin/love sh < /dev/ttyGS0 > /dev/ttyGS0 2>&1")
-       (restart always))
-     (service wifi (after data host)
-       (exec "/bin/love" "-l" "/app/wifi/netlink.l" "-l" "/app/wifi/dhcp.l" "/app/wifi/wifi.l" "wlan0" "/etc/wifi.conf")
-       (log "/data/wifi.log") (restart on-fail) (tries 5))
-     (service sshd (after data)
-       (exec "/bin/love" "sshd" "-o" "AuthorizedKeysFile=/etc/ssh/authorized_keys")
-       (env "HOME" "/data/root") (log "/data/sshd.log") (restart always))
-     (oneshot commit (after boot wifi sshd) (exec "/bin/love" "/app/commit.l"))
-     (target default (wants app console wifi sshd swap source commit))
+     (sup shell (restart temporary)
+       (worker console
+         (exec "/bin/love" "sh" "-c" "exec /bin/love setsid -cw /bin/love sh < /dev/ttyGS0 > /dev/ttyGS0 2>&1")))
+     (oneshot data (exec "/bin/love" "/app/data.l"))
+     (oneshot host (exec "/bin/love" "/app/host.l"))
+     (sup network (restart temporary)
+       (worker wifi
+         (exec "/bin/love" "-l" "/app/wifi/netlink.l" "-l" "/app/wifi/dhcp.l" "/app/wifi/wifi.l" "wlan0" "/etc/wifi.conf")
+         (log "/data/wifi.log") (restart transient)))
+     (sup remote (restart temporary)
+       (worker sshd
+         (exec "/bin/love" "sshd" "-o" "AuthorizedKeysFile=/etc/ssh/authorized_keys")
+         (env "HOME" "/data/root") (log "/data/sshd.log")))
+     ; the unpack wants more than the board has free beside wifi and sshd: swap first
+     (oneshot swap (exec "/bin/love" "/app/swap.l"))
+     (oneshot source (exec "/bin/love" "/app/source.l"))
+     ; boot waits on data, so no part of the card is held while its table is read again
+     (oneshot boot (exec "/bin/love" "/app/boot.l"))
+     (oneshot commit (exec "/bin/love" "/app/commit.l"))
      """
    ; the otg port as a usb serial port: an acm function through configfs, bound to the one udc
    gadget-l """

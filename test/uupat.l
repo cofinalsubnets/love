@@ -1,0 +1,173 @@
+; test/uupat.l -- @'s decision dag (src/boot/prel.l's tree) as uu terms. a clause is [k tests]:
+; its index and the tests still to ask, each a number; ex t u says t and u never hold at once.
+; the dag is laid over any tree R, its five builders handed in, and answers [tree cost fuel]
+
+(test
+ (defn pdcl UU (total2 k nat (list nat)))
+ (defn pdr (pi R UU UU) (lam R (total2 tr R (total2 c nat nat))))
+ (defn pdmk (pi R UU tr R c nat f nat (pdr R)) (lam R tr c f (tpair tr (tpair c f))))
+ ; sizes as prel.l's cost counts them: a form 1 and its parts, (&& ..) over n operands of size
+ ; s 4n - 2 + s, one operand itself, none 1
+ (defn pdand (pi n nat s nat nat)
+   (lam n s (nat_rect (lam q nat) 1 (lam m r (nat_rect (lam q nat) s (lam p r2 (add (add m (add m (add m m))) (add 2 s))) m)) n)))
+ (defn pdsum (pi ct (pi t nat nat) ts (list nat) nat)
+   (lam ct ts (lrec nat (lam q nat) 0 (lam x t ih (add (ct x) ih)) ts)))
+ ; the flat chain's size: (? tests1 body1 .. else)
+ (defn pdflc (pi ct (pi t nat nat) cb (pi k nat nat) gn (pi k nat nat) gs (pi k nat nat) ce nat cs (list pdcl) nat)
+   (lam ct cb gn gs ce cs (add 2 (lrec pdcl (lam q nat) ce
+     (lam d t ih (add (add (pdand (add (llen nat (pr2 d)) (gn (pr1 d))) (add (pdsum ct (pr2 d)) (gs (pr1 d)))) (cb (pr1 d))) ih)) cs))))
+ ; t answered yes: a clause asking t asks it no more, one ruled out by t goes
+ (defn pdyes (pi ex (pi t nat u nat bool) t nat cs (list pdcl) (list pdcl))
+   (lam ex t cs (lrec pdcl (lam q (list pdcl)) (lnil pdcl)
+     (lam d r ih (bool_rect (lam q (list pdcl))
+       (lcons pdcl (tpair (pr1 d) (lfilter nat (lam x (negb (nateqb x t))) (pr2 d))) ih)
+       (bool_rect (lam q (list pdcl)) ih (lcons pdcl d ih) (lany nat (ex t) (pr2 d)))
+       (lmem t (pr2 d))))
+     cs)))
+ (defn pdno (pi t nat cs (list pdcl) (list pdcl))
+   (lam t cs (lfilter pdcl (lam d (negb (lmem t (pr2 d)))) cs)))
+ (defn pdmeas (pi cs (list pdcl) nat)
+   (lam cs (lrec pdcl (lam q nat) 0 (lam d t ih (succ (add (llen nat (pr2 d)) ih))) cs)))
+ ; one level: the first clause's next test asked, or its body, or the flat chain when fuel is out
+ (defn pdstep (pi R UU me R mb (pi k nat R) mg (pi k nat r R R) mt (pi t nat y R n R R) mf (pi cs (list pdcl) R)
+                 ex (pi t nat u nat bool) ct (pi t nat nat) cb (pi k nat nat) gn (pi k nat nat) gs (pi k nat nat) ce nat
+                 ih (pi fu nat cs (list pdcl) (pdr R)) fu nat cs (list pdcl) (pdr R))
+   (lam R me mb mg mt mf ex ct cb gn gs ce ih fu cs
+     (lrec pdcl (lam q (pdr R)) (pdmk R me ce fu)
+       (lam c rest ih2 (nat_rect (lam q (pdr R))
+         (pdmk R (mf cs) (pdflc ct cb gn gs ce cs) 0)
+         (lam f ih3 (lrec nat (lam q (pdr R))
+           (bool_rect (lam q (pdr R))
+             (let r (ih f rest) (pdmk R (mg (pr1 c) (pr1 r)) (add (add 2 (pdand (gn (pr1 c)) (gs (pr1 c)))) (add (cb (pr1 c)) (pr1 (pr2 r)))) (pr2 (pr2 r))))
+             (pdmk R (mb (pr1 c)) (cb (pr1 c)) f)
+             (natgtb (gn (pr1 c)) 0))
+           (lam t ts ih4
+             (let ry (ih f (pdyes ex t cs))
+               (let rn (ih (pr2 (pr2 ry)) (pdno t cs))
+                 (let dg (add (add 2 (ct t)) (add (pr1 (pr2 ry)) (pr1 (pr2 rn))))
+                   (let fl (pdflc ct cb gn gs ce cs)
+                     (bool_rect (lam q (pdr R))
+                       (pdmk R (mf cs) fl (pr2 (pr2 rn)))
+                       (pdmk R (mt t (pr1 ry) (pr1 rn)) dg (pr2 (pr2 rn)))
+                       (natgtb dg fl)))))))
+           (pr2 c)))
+         fu))
+       cs)))
+ (defn pddag (pi R UU me R mb (pi k nat R) mg (pi k nat r R R) mt (pi t nat y R n R R) mf (pi cs (list pdcl) R)
+                 ex (pi t nat u nat bool) ct (pi t nat nat) cb (pi k nat nat) gn (pi k nat nat) gs (pi k nat nat) ce nat
+                 n nat fu nat cs (list pdcl) (pdr R))
+   (lam R me mb mg mt mf ex ct cb gn gs ce n (nat_rect (lam q (pi fu nat cs (list pdcl) (pdr R)))
+     (lam fu cs (lrec pdcl (lam q (pdr R)) (pdmk R me ce fu) (lam c t ih (pdmk R (mf cs) (pdflc ct cb gn gs ce cs) fu)) cs))
+     (lam m ih (pdstep R me mb mg mt mf ex ct cb gn gs ce ih))
+     n)))
+ (defn pdtree (pi R UU me R mb (pi k nat R) mg (pi k nat r R R) mt (pi t nat y R n R R) mf (pi cs (list pdcl) R)
+                 ex (pi t nat u nat bool) ct (pi t nat nat) cb (pi k nat nat) gn (pi k nat nat) gs (pi k nat nat) ce nat
+                 fu nat cs (list pdcl) (pdr R))
+   (lam R me mb mg mt mf ex ct cb gn gs ce fu cs (pddag R me mb mg mt mf ex ct cb gn gs ce (pdmeas cs) fu cs))))
+
+; the tree the proofs read, and what it answers: 0 for the else, k + 1 for clause k's body
+(test
+ (defind pdt () () (pde () pdt) (pdb (k nat) pdt) (pdg (k nat r pdt) pdt) (pdq (t nat y pdt n pdt) pdt) (pdf (cs (list pdcl)) pdt))
+ ; the flat chain: the first clause whose tests and guards all hold
+ (defn pdfirst (pi rho (pi t nat bool) g (pi k nat bool) cs (list pdcl) nat)
+   (lam rho g cs (lrec pdcl (lam q nat) 0
+     (lam d t ih (bool_rect (lam q nat) (succ (pr1 d)) ih (andb (lall nat rho (pr2 d)) (g (pr1 d))))) cs)))
+ (defn pdev (pi rho (pi t nat bool) g (pi k nat bool) d pdt nat)
+   (lam rho g d (pdt_rect (lam q nat) 0 (lam k (succ k))
+     (lam k r ih (bool_rect (lam q nat) (succ k) ih (g k)))
+     (lam t y ihy n ihn (bool_rect (lam q nat) ihy ihn (rho t)))
+     (lam cs (pdfirst rho g cs))
+     d))))
+
+; --- what a yes and a no leave of the flat chain ---
+(test
+ (elq pdallfilt (pi rho (pi t nat bool) t nat ht (paths bool (rho t) true) l (list nat)
+       (paths bool (lall nat rho (lfilter nat (lam x (negb (nateqb x t))) l)) (lall nat rho l)))
+   (lam rho t ht l (ind l rfl (lam x tl ih (ifb (nateqb x t)
+     (lam e (rw (sym (nateqbat (lam a (paths bool (rho a) true)) x t e ht)) ih))
+     (lam e (cong (lam w (andb (rho x) w)) ih)))))))
+ (elq pdanyex (pi rho (pi t nat bool) ex (pi t nat u nat bool) t nat ht (paths bool (rho t) true)
+       hx (pi t nat u nat e1 (paths bool (rho t) true) e2 (paths bool (ex t u) true) (paths bool (rho u) false))
+       l (list nat) h (paths bool (lany nat (ex t) l) true) (paths bool (lall nat rho l) false))
+   (lam rho ex t ht hx l (ind l (lam h (absurd (nopathsfalsetotrue h)))
+     (lam x tl ih (ifb (ex t x)
+       (lam e h (rw (sym (hx t x ht e)) rfl))
+       (lam e h (ifb (rho x) (lam e2 (ih h)) (lam e2 rfl))))))))
+ (elq pdmemf (pi rho (pi t nat bool) t nat hf (paths bool (rho t) false) l (list nat)
+       h (paths bool (lmem t l) true) (paths bool (lall nat rho l) false))
+   (lam rho t hf l (ind l (lam h (absurd (nopathsfalsetotrue h)))
+     (lam x tl ih (ifb (nateqb t x)
+       (lam e h (rw (sym (nateqbat (lam a (paths bool (rho a) false)) x t (trans (nateqbsymm x t) e) hf)) rfl))
+       (lam e h (ifb (rho x) (lam e2 (ih h)) (lam e2 rfl))))))))
+ (elq pdfyes (pi rho (pi t nat bool) g (pi k nat bool) ex (pi t nat u nat bool) t nat ht (paths bool (rho t) true)
+       hx (pi t nat u nat e1 (paths bool (rho t) true) e2 (paths bool (ex t u) true) (paths bool (rho u) false))
+       cs (list pdcl) (paths nat (pdfirst rho g (pdyes ex t cs)) (pdfirst rho g cs)))
+   (lam rho g ex t ht hx cs (ind cs rfl (lam d r ih (ifb (lmem t (pr2 d))
+     (lam em (rw (sym (pdallfilt rho t ht (pr2 d))) (ifb (andb (lall nat rho (pr2 d)) (g (pr1 d))) (lam e rfl) (lam e ih))))
+     (lam em (ifb (lany nat (ex t) (pr2 d))
+       (lam ea (rw (sym (pdanyex rho ex t ht hx (pr2 d) ea)) ih))
+       (lam ea (ifb (andb (lall nat rho (pr2 d)) (g (pr1 d))) (lam e rfl) (lam e ih))))))))))
+ (elq pdfno (pi rho (pi t nat bool) g (pi k nat bool) t nat hf (paths bool (rho t) false) cs (list pdcl)
+       (paths nat (pdfirst rho g (pdno t cs)) (pdfirst rho g cs)))
+   (lam rho g t hf cs (ind cs rfl (lam d r ih (ifb (lmem t (pr2 d))
+     (lam em (rw (sym (pdmemf rho t hf (pr2 d) em)) ih))
+     (lam em (ifb (andb (lall nat rho (pr2 d)) (g (pr1 d))) (lam e rfl) (lam e ih)))))))))
+
+; --- sound: the dag answers what the flat chain does, for any truth of the tests that keeps ex,
+; --- a clause without guards passing its guards ---
+(test
+ (elq pdpick (pi rho (pi t nat bool) g (pi k nat bool) X nat b bool A (pdr pdt) B (pdr pdt)
+       ha (paths nat (pdev rho g (pr1 A)) X) hb (paths nat (pdev rho g (pr1 B)) X)
+       (paths nat (pdev rho g (pr1 (bool_rect (lam q (pdr pdt)) A B b))) X))
+   (lam rho g X b A B ha hb (ifb b (lam e ha) (lam e hb))))
+ (elq pdqpick (pi rho (pi t nat bool) g (pi k nat bool) X nat t nat y pdt n pdt
+       hy (pi e (paths bool (rho t) true) (paths nat (pdev rho g y) X))
+       hn (pi e (paths bool (rho t) false) (paths nat (pdev rho g n) X))
+       (paths nat (pdev rho g (pdq t y n)) X))
+   (lam rho g X t y n hy hn (ifb (rho t) (lam e (hy e)) (lam e (hn e)))))
+ (elq pdarmsound (pi rho (pi t nat bool) g (pi k nat bool) ex (pi t nat u nat bool) ct (pi t nat nat) cb (pi k nat nat)
+       gn (pi k nat nat) gs (pi k nat nat) ce nat
+       hx (pi t nat u nat e1 (paths bool (rho t) true) e2 (paths bool (ex t u) true) (paths bool (rho u) false))
+       hg (pi k nat e (paths bool (natgtb (gn k) 0) false) (paths bool (g k) true))
+       ih (pi fu nat cs (list pdcl) (pdr pdt))
+       IH (pi fu nat cs (list pdcl) (paths nat (pdev rho g (pr1 (ih fu cs))) (pdfirst rho g cs)))
+       f nat k nat rest (list pdcl) ts (list nat)
+       (paths nat (pdev rho g (pr1 (pdstep pdt pde pdb pdg pdq pdf ex ct cb gn gs ce ih (succ f) (lcons pdcl (tpair k ts) rest))))
+                  (pdfirst rho g (lcons pdcl (tpair k ts) rest))))
+   (lam rho g ex ct cb gn gs ce hx hg ih IH f k rest ts (ind ts
+     (ifb (natgtb (gn k) 0)
+       (lam e (cong (lam w (bool_rect (lam q nat) (succ k) w (g k))) (IH f rest)))
+       (lam e (rw (sym (hg k e)) rfl)))
+     (lam t ts2 ih4 (pdpick rho g _ _ _ _ rfl
+       (pdqpick rho g _ t _ _
+         (lam et (trans (IH f (pdyes ex t (lcons pdcl (tpair k (lcons nat t ts2)) rest)))
+                        (pdfyes rho g ex t et hx (lcons pdcl (tpair k (lcons nat t ts2)) rest))))
+         (lam et (trans (IH _ (pdno t (lcons pdcl (tpair k (lcons nat t ts2)) rest)))
+                        (pdfno rho g t et (lcons pdcl (tpair k (lcons nat t ts2)) rest))))))))))
+ (elq pdstepsound (pi rho (pi t nat bool) g (pi k nat bool) ex (pi t nat u nat bool) ct (pi t nat nat) cb (pi k nat nat)
+       gn (pi k nat nat) gs (pi k nat nat) ce nat
+       hx (pi t nat u nat e1 (paths bool (rho t) true) e2 (paths bool (ex t u) true) (paths bool (rho u) false))
+       hg (pi k nat e (paths bool (natgtb (gn k) 0) false) (paths bool (g k) true))
+       ih (pi fu nat cs (list pdcl) (pdr pdt))
+       IH (pi fu nat cs (list pdcl) (paths nat (pdev rho g (pr1 (ih fu cs))) (pdfirst rho g cs)))
+       fu nat cs (list pdcl)
+       (paths nat (pdev rho g (pr1 (pdstep pdt pde pdb pdg pdq pdf ex ct cb gn gs ce ih fu cs))) (pdfirst rho g cs)))
+   (lam rho g ex ct cb gn gs ce hx hg ih IH fu cs (ind cs rfl (lam c rest ih2 (nind fu rfl
+     (lam f ih3 (pdarmsound rho g ex ct cb gn gs ce hx hg ih IH f (pr1 c) rest (pr2 c))))))))
+ (elq pdsound (pi rho (pi t nat bool) g (pi k nat bool) ex (pi t nat u nat bool) ct (pi t nat nat) cb (pi k nat nat)
+       gn (pi k nat nat) gs (pi k nat nat) ce nat
+       hx (pi t nat u nat e1 (paths bool (rho t) true) e2 (paths bool (ex t u) true) (paths bool (rho u) false))
+       hg (pi k nat e (paths bool (natgtb (gn k) 0) false) (paths bool (g k) true))
+       n nat fu nat cs (list pdcl)
+       (paths nat (pdev rho g (pr1 (pddag pdt pde pdb pdg pdq pdf ex ct cb gn gs ce n fu cs))) (pdfirst rho g cs)))
+   (lam rho g ex ct cb gn gs ce hx hg n (nind n
+     (lam fu cs (ind cs rfl (lam c t ih rfl)))
+     (lam m ih (lam fu cs (pdstepsound rho g ex ct cb gn gs ce hx hg
+       (pddag pdt pde pdb pdg pdq pdf ex ct cb gn gs ce m) ih fu cs))))))
+ (elq pdtreesound (pi rho (pi t nat bool) g (pi k nat bool) ex (pi t nat u nat bool) ct (pi t nat nat) cb (pi k nat nat)
+       gn (pi k nat nat) gs (pi k nat nat) ce nat
+       hx (pi t nat u nat e1 (paths bool (rho t) true) e2 (paths bool (ex t u) true) (paths bool (rho u) false))
+       hg (pi k nat e (paths bool (natgtb (gn k) 0) false) (paths bool (g k) true))
+       fu nat cs (list pdcl)
+       (paths nat (pdev rho g (pr1 (pdtree pdt pde pdb pdg pdq pdf ex ct cb gn gs ce fu cs))) (pdfirst rho g cs)))
+   (lam rho g ex ct cb gn gs ce hx hg fu cs (pdsound rho g ex ct cb gn gs ce hx hg (pdmeas cs) fu cs))))

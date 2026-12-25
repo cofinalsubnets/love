@@ -40,13 +40,13 @@
            ('link = peep (at1 "bin/sh") 'kind 0) ("love" = peep (at1 "bin/sh") 'to "")
            (has? (peep (at1 "bin/helm") 'body "") "#!/bin/love\n")
            ('chr = peep (at1 "dev/console") 'kind 0) ([5 1] = peep (at1 "dev/console") 'rdev ())
-           (has? (peep (at1 "etc/helm.l") 'body "") "(oneshot commit (after boot wifi sshd)")
+           (has? (peep (at1 "etc/helm.l") 'body "") "(oneshot commit (exec")
            (has? (peep (at1 "app/commit.l") 'body "") "(has? x v ? 1")
            (has? (peep (at1 "app/data.l") 'body "") "/dev/mmcblk0p2")
            ; a name only a site gives; the kernel takes it at boot, ahead of the dhcp that sends it
            (() = at1 "etc/hostname")
            (has? (peep (at1 "app/host.l") 'body "") "/proc/sys/kernel/hostname")
-           (has? (peep (at1 "etc/helm.l") 'body "") "(service wifi (after data host)")
+           (has? (peep (at1 "etc/helm.l") 'body "") "(sup network (restart temporary)")
            ; each directory ahead of what it holds
            (all (e \ (: n (peep e 'nom "") k (foldl (a \ i \ n i = 47 ? i a) -1 ^#n)
                       (k < 0 || foldl (a \ x \ a || peep x 'nom "" = snip n 0 k) 0 es)))

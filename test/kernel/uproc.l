@@ -11,8 +11,10 @@
 ; front, as the console's keys do, lush stops, resumes and ends a pipeline of processes, two
 ; trading bytes wake at once, the monotonic clocks count from boot, a sleep and a select wait as
 ; long as asked, a signal ending one early, a shell's questions get unix's answers, a process
-; holds fds up to linux's 1024, a child outliving its parent runs on, a named pipe opens as
-; posix's does, a process puts a program on a pty of its own, and an ELF whose offsets wrap
+; holds fds up to linux's 1024, a child outliving its parent runs on, init as pid 1 adopts
+; an orphan and outlives others' signals, its crash a blue screen and a fresh one, a named pipe opens as
+; posix's does, a process puts a program on a pty of its own, posix_spawn makes a session that
+; takes its pty and a group in its parent's, and an ELF whose offsets wrap
 ; past 2**64 is refused.
 ; a seat with no /proc/initrd skips
 (stat "/proc/initrd" @ st
@@ -82,6 +84,10 @@
                (st . (d = 100 ? (open "/tmp/jt.out" "r" @ q (slurp q @ t (close q, t))) "")))))
      jk (onto (_ \ proc-main ["/tmp/c/hello" "jk"]))
      og (onto (_ \ proc-main ["/tmp/c/hello" "orph"]))
+     ; init, pid 1: an orphan its own, the others' signals dropped; a crash is a blue screen and
+     ; a fresh one -> (the statuses, last first . what it wrote)
+     it (onto (_ \ k-inits ["/tmp/c/hello" "init"] 1))
+     ic (onto (_ \ k-inits ["/tmp/c/hello" "one" "7"] 2))
      ws (onto (_ \ proc-main ["/tmp/c/wrapseg"]))
      wp (onto (_ \ proc-main ["/tmp/c/wrapph"]))
      e (onto (_ \ spawn ["sh" "-c" "cd /tmp; echo three four | ./c/hello cat | wc -w; ./c/hello x 0 | ./c/hello cat"] @ p (wait p)))
@@ -132,6 +138,7 @@
      ux (onto (_ \ proc-main ["/tmp/c/hello" "unix"]))
      fx (onto (_ \ proc-main ["/tmp/c/hello" "fds"]))
      ff (onto (_ \ proc-main ["/tmp/c/hello" "fifo"]))
+     sw (onto (_ \ proc-main ["/tmp/c/hello" "spawn"]))
      ; a process puts a program on a pty of its own, as pier does: it names its terminal the slave
      tp (onto (_ \ proc-main ["/proc/self/exe" "-e" "(: md (tether [\"tty\"]) t (slurp >md) (puts t, quit (wait <md)))"]))
      fails (? (<a != 7) ("by the kernel: status " + show <a + ", not 7")
@@ -165,8 +172,11 @@
               (<ux != 0 || >ux != "unix: ok 0\n") ("what a shell asks: status " + show <ux + ", wrote " + show >ux)
               (<fx != 0 || >fx != "fds: ok 0\n") ("a thousand fds: status " + show <fx + ", wrote " + show >fx)
               (<ff != 0 || >ff != "fifo: ok 0\n") ("a named pipe: status " + show <ff + ", wrote " + show >ff)
+              (<sw != 0 || >sw != "spawn: ok 0\n") ("posix_spawn's session and group: status " + show <sw + ", wrote " + show >sw)
               (<tp != 0 || !(has? >tp "/dev/pts/")) ("a pty from a process: status " + show <tp + ", wrote " + show >tp)
               (<og != 0 || >og != "orph: hup 1 cont 1\n") ("an orphaned group: status " + show <og + ", wrote " + show >og)
+              (<it != [0] || >it != "init: ok 0\n") ("init as pid 1: statuses " + show <it + ", wrote " + show >it)
+              (<ic != [7 7] || !(has? >ic "inle: init /tmp/c/hello exited 7: restarting")) ("init's restarts: statuses " + show <ic + ", wrote " + show >ic)
               (lt > 30000) ("lush's jobs beside the spinner took " + show lt + " ms")
               (<jl != 0 || <>jl != [1 1 1 1 1 1 1 1]) ("lush's jobs: status " + show <jl + ", marks " + show <>jl + " in " + show >>jl)
               (<ws != 126) ("a segment's offset wrapping: status " + show <ws + ", not 126")

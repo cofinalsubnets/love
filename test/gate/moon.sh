@@ -993,12 +993,12 @@ moonrun -std=gnu11 -c -o /dev/null "$ho/.cc1.c" > /dev/null 2>&1 || fail "-std=g
 echo "mooncc: -std= is a rail (moon is the default and lays gcc's own layout; c fences the extensions out; an unknown one refuses)"
 
 # -- bool, and the GNU C a __GNUC__ 8 claim owes
-# bool/true/false are bare in moon and C23, plain names in older iso dialects
+# bool/true/false are bare in C23 alone; before it they are plain names a source defines itself
 printf 'enum { false = 0, true = 1 };\ntypedef _Bool bool;\nint f(bool b) { return b ? true : false; }\n' > "$ho/.bool.c"
+moonrun -c -o /dev/null "$ho/.bool.c" > /dev/null 2>&1 || fail "the moon dialect kept bool/true/false predefined"
 moonrun -std=gnu11 -c -o /dev/null "$ho/.bool.c" > /dev/null 2>&1 || fail "-std=gnu11 kept true/false predefined"
 moonrun -std=c11 -c -o /dev/null "$ho/.bool.c" > /dev/null 2>&1 || fail "-std=c11 kept true/false predefined"
 printf 'bool f(void) { return true; }\n' > "$ho/.bool.c"
-moonrun -c -o /dev/null "$ho/.bool.c" > /dev/null 2>&1 || fail "the moon dialect lost bare bool"
 moonrun -std=c23 -c -o /dev/null "$ho/.bool.c" > /dev/null 2>&1 || fail "-std=c23 lost bare bool"
 printf '#include <stdbool.h>\nbool f(void) { return true; }\n' > "$ho/.bool.c"
 moonrun -std=c11 -c -o /dev/null "$ho/.bool.c" > /dev/null 2>&1 || fail "<stdbool.h> did not lay bool under -std=c11"
@@ -1026,6 +1026,13 @@ printf 'struct s { int a, m(foo_t); };\n' > "$ho/.attr.c"
 moonrun -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "parameter names without types in a declaration of 'm'" || fail "a member took a bare name list"
 printf 'int a, b(1 2);\n' > "$ho/.attr.c"
 moonrun -c -o /dev/null "$ho/.attr.c" > /dev/null 2>&1 && fail "a later declarator took a parameter list it cannot read"
+# the first declarator alike; a K&R definition still reads its name list
+printf 'int b(sigset_t const *);\n' > "$ho/.attr.c"
+moonrun -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "unknown type name 'sigset_t'" || fail "a first declarator's unknown type was a bare parse error"
+printf 'int b(foo), c;\n' > "$ho/.attr.c"
+moonrun -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "parameter names without types in a declaration of 'b'" || fail "a first declarator took a bare name list"
+printf 'int f(a, b) int a; char *b; { return a + *b; }\nint g(a) { return a; }\n' > "$ho/.attr.c"
+moonrun -c -o /dev/null "$ho/.attr.c" > /dev/null 2>&1 || fail "a K&R definition was refused"
 # a mode it cannot lay, or cannot place, refuses
 printf 'typedef float tf __attribute__((mode(TF)));\n' > "$ho/.attr.c"
 moonrun -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "mode(TF))) is not carried out" || fail "mode(TF) was taken"

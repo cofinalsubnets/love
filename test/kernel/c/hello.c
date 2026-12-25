@@ -36,7 +36,10 @@
  * exec (`fdx`) keeping 255 and closing 1023; `daemon F` ends at once, its child writing F a
  * little later; `fifo` opens a named pipe as posix does: each end waiting for the other,
  * nonblocking at once or refused, a signal breaking the wait, both ends at once, its pipe
- * outliving its name */
+ * outliving its name; `spawn` posix_spawns itself (`kid`): a new session opening a pty's slave
+ * takes it as its terminal and leads it, one opening it O_NOCTTY does not, and a new group stays
+ * in the parent's session; `init`, run as pid 1, is its own child's grandchild's parent once that
+ * child ends, waits it, and outlives a child's KILL, TERM and STOP sent to it */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -59,6 +62,7 @@
 #include <sys/stat.h>
 #include <sys/socket.h>
 #include <dirent.h>
+#include <spawn.h>
 
 #if defined(__riscv)
 #define K_PEEK 0xffffffe000200000ull           // inside rv64's image window, the kernel's alone
@@ -484,6 +488,32 @@ int main(int argc, char **argv) {
     if (write(w, "z", 1) != 1 || read(w, b, 8) != 1 || b[0] != 'z') bad |= 1 << 13;
     close(w);
     return printf("fifo: %s %d\n", bad ? "bad" : "ok", bad), 0; }
+  if (argc == 3 && !strcmp(argv[1], "kid")) {    // s: leads a session on its pty; n: no terminal; g: a group
+    char const *tn = ttyname(0);
+    if (argv[2][0] == 's')
+      return (getsid(0) != getpid()) | (getpgrp() != getpid()) << 1 | (tcgetpgrp(0) != getpid()) << 2
+             | (!tn || strncmp(tn, "/dev/pts/", 9)) << 3;
+    if (argv[2][0] == 'n') return (getsid(0) != getpid()) | (tcgetpgrp(0) != -1) << 1;
+    return (getpgrp() != getpid()) | (getsid(0) == getpid()) << 1; }
+  if (argc == 2 && !strcmp(argv[1], "spawn")) {
+    extern char **environ;
+    int bad = 0, m = posix_openpt(O_RDWR | O_NOCTTY), st;
+    char const *pn = m >= 0 && !unlockpt(m) ? ptsname(m) : NULL;
+    char const *ks[3] = { "s", "n", "g" };
+    if (!pn) bad |= 1;
+    for (int i = 0; pn && i < 3; i++) {
+      posix_spawn_file_actions_t fa;
+      posix_spawnattr_t at;
+      posix_spawn_file_actions_init(&fa), posix_spawnattr_init(&at);
+      posix_spawnattr_setflags(&at, i < 2 ? POSIX_SPAWN_SETSID : POSIX_SPAWN_SETPGROUP);
+      posix_spawnattr_setpgroup(&at, 0);
+      if (i < 2) posix_spawn_file_actions_addopen(&fa, 0, pn, i ? O_RDWR | O_NOCTTY : O_RDWR, 0);
+      char *av[] = { argv[0], "kid", (char*) ks[i], NULL };
+      pid_t c;
+      if (posix_spawn(&c, argv[0], &fa, &at, av, environ)) bad |= 2 << (4 * i);
+      else if (waitpid(c, &st, 0) != c || !WIFEXITED(st) || WEXITSTATUS(st)) bad |= (WEXITSTATUS(st) | 1) << (4 * i + 1);
+      posix_spawn_file_actions_destroy(&fa), posix_spawnattr_destroy(&at); }
+    return printf("spawn: %s %d\n", bad ? "bad" : "ok", bad), 0; }
   if (argc == 2 && !strcmp(argv[1], "fdx"))       // after the exec: 255 kept, 1023 closed on it
     return fcntl(255, F_GETFD) == 0 && fcntl(1023, F_GETFD) == -1 && errno == EBADF ? 41 : 3;
   if (argc == 2 && !strcmp(argv[1], "fds")) {
@@ -656,6 +686,36 @@ int main(int argc, char **argv) {
     struct rusage ru;
     if (times(&tm) == (clock_t) -1 || getrusage(RUSAGE_SELF, &ru)) bad |= 1 << 15;
     return printf("unix: %s %d\n", bad ? "bad" : "ok", bad), 0; }
+  if (argc == 2 && !strcmp(argv[1], "init")) {    // as pid 1, the kernel's kinit
+    int bad = 0, st = 0, kid[2];
+    char x = 0;
+    if (getpid() != 1 || getppid() != 0) bad |= 1;
+    if (pipe(kid)) return 9;
+    pid_t a = fork();
+    if (!a) {                                    // the link ends at once; its child outlives it
+      pid_t b = fork();
+      if (!b) {
+        poll(NULL, 0, 150);
+        char pp = (char) ('0' + getppid());
+        _exit(write(kid[1], &pp, 1) == 1 ? 7 : 1); }
+      _exit(b < 0 ? 1 : 0); }
+    close(kid[1]);
+    if (a < 0 || waitpid(a, &st, 0) != a || !WIFEXITED(st) || WEXITSTATUS(st)) bad |= 2;
+    pid_t o = wait(&st);                         // the grandchild, now init's own
+    if (o <= 0 || o == a || !WIFEXITED(st) || WEXITSTATUS(st) != 7) bad |= 4;
+    if (read(kid[0], &x, 1) != 1 || x != '1') bad |= 8;
+    pid_t c = fork();
+    if (!c) _exit(kill(1, SIGKILL) || kill(1, SIGTERM) || kill(1, SIGSTOP) ? 1 : 0);
+    if (c < 0 || waitpid(c, &st, 0) != c || !WIFEXITED(st) || WEXITSTATUS(st)) bad |= 16;
+    poll(NULL, 0, 50);                           // still here, the signals dropped
+    errno = 0;
+#if defined(__x86_64__)
+    long const nr_reboot = 169;
+#else
+    long const nr_reboot = 142;                  // aarch64's and riscv64's
+#endif
+    if (syscall(nr_reboot, 1L, 2L, 3L, 0L) != -1 || errno != EINVAL) bad |= 32;   // no magic, no reboot
+    return printf("init: %s %d\n", bad ? "bad" : "ok", bad), bad ? 3 : 0; }
   if (argc == 3 && !strcmp(argv[1], "daemon")) {
     signal(SIGHUP, SIG_IGN);                    // its parent's end, a leader's, may hang it up first
     pid_t c = fork();
