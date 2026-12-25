@@ -1378,7 +1378,7 @@
    (skipxt g f l) (? (two? l && (x64? g || a64? g || g 'tgt = 'rv64 && must? f) && two? <l && elem <<l '(sx1 sx2 sx4 zx1 zx2 zx4) && <>(<l) = 'r0) >l l)
    (sibs g (f . r) lw el ej crf)
     (: lw2 (two? f && <f = 'lea && <>>f = 'r4 || lw)
-       cand (!lw2 && two? f && (<f = 'call && two? >f ||
+       cand (!lw2 && two? f && (<f = 'call && two? >f && !(<>f = 'tgd) ||
                                 <f = 'callr && (<>f = <>crf || x64? g && <>f = 'r10)) &&
              (!(g 'fescv) || must? f))
        rr (cand ? (skipxt g f r) r)
@@ -5648,7 +5648,7 @@
    ; ..narrowed over a laid body's forms: an opcode is never a reference, and a register's spelling
    ; (r8, f0, sp) is one only at an op's label operand (cg-labpos) or in a form holo lays whole: a
    ; static named r8 dies unless a call, jmp or la names it. a label op missing here scares undef-label
-   cg-labpos {'call [1] 'jmp [1] 'jmp8 [1] 'br [2] 'br8 [2] 'la [2] 'tpa [2] 'lapm [2] 'lar [2] 'lia [2] 'l32r [2]
+   cg-labpos {'call [1 2] 'jmp [1] 'jmp8 [1] 'br [2] 'br8 [2] 'la [2] 'tpa [2] 'lapm [2] 'lar [2] 'lia [2] 'l32r [2]
               'ldsdl [2] 'mulo [5] 'jmpt [2 3]
               'ldg [2] 'ldg1 [2] 'ldgu1 [2] 'ldgb [2] 'stg [1] 'stg1 [1]}
    cg-wholeops '(raw addr fix)

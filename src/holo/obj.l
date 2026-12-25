@@ -345,7 +345,7 @@
                ; offset; nor a pc-relative reach into data
                (o-locs (\ si lbl (sec-exec? si && !(o-has? fnset lbl))) '(movw16 movt16 movw16p movt16p abs32 b bcc bl)
                 + o-locs (\ si lbl (!(sec-exec? si) && !(o-has? gset lbl))) '(movw16 movt16 movw16p movt16p)
-                + o-locs (\ si lbl !(o-has? gset lbl)) [['elf 108]]))
+                + o-locs (\ si lbl !(o-has? gset lbl)) [['elf 104] ['elf 108]]))
        ; -- symbol indices: NULL, a section symbol each, those locals, funcs, globs, exts;
        ; every local ahead of the first global, where .symtab's sh_info points --
        nloc (#locs + #labss) nfun #funcnames nglob #globnames nabs #abss
@@ -547,8 +547,9 @@
    ; a named section a compiler emits: progbits on the widest grain its globals ask and no wider,
    ; as objects' pieces may tile one array (the kernel's .videocards); writable unless ro.
    ; whether relocation n of target's is one of its thread-local kinds
-   (o-tlsn? target n) (peep {'x64 [16 23] 'a64 [512 573] 'rv64 [29 32] 'rv32 [29 32] 'mips [37 50] 'i386 [14 19] 'arm [104 111]} target () @ r
-                         (two? r && <r <= n && n <= <>r))
+   (o-tlsn? target n) (? (target = 'rv64 && elem n '(21 22)) 1
+                         (peep {'x64 [16 23] 'a64 [512 573] 'rv64 [29 32] 'rv32 [29 32] 'mips [37 50] 'i386 [14 19] 'arm [104 111]} target () @ r
+                         (two? r && <r <= n && n <= <>r)))
    ; .tdata and .tbss are the thread's template: SHF_TLS
    (objsec-named nm forms ro) [nm (nm = ".tbss" ? 8 1) (? (elem nm '(".tdata" ".tbss")) 1027 (ro = 'lo) 131 ro 2 3) (o-dalign 1 forms) forms]   ; 'lo: wa, link order
    ; ..and the code twin, for a function that named its own section; flags 6 = alloc|execinstr.

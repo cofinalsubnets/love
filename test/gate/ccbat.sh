@@ -659,6 +659,16 @@ case $tgt in i386|rv64|rv32|t32a|mips)
       tlsrun theirs$o $o test/cc/tls/own.c "$d/tls.far.o"
       tlsrun ours$o $o test/cc/tls/laid.c "$d/tls.rd.o"
     done
+    # -fpic's reach through the loader, by either compiler, made direct in a static program
+    case $tgt in rv64|t32a)
+      ${tcc%%-fno-pie*} ${tcc##*local-exec} -fPIC -fno-asynchronous-unwind-tables -fno-unwind-tables -o "$d/tls.so.o" test/cc/tls/so.c 2> "$d/tls.log" || { cat "$d/tls.log" >&2; fail "tls: ${tcc%% *} -fPIC could not build so.c"; }
+      tlsrun gd1 -O0 -fPIC test/cc/tls/so.c test/cc/tls/somain.c > "$d/tls.gd1.out"
+      tlsrun gd2 -O2 -fPIC test/cc/tls/so.c test/cc/tls/somain.c > "$d/tls.gd2.out"
+      tlsrun gd3 -O2 "$d/tls.so.o" test/cc/tls/somain.c > "$d/tls.gd3.out"
+      printf '%s\n' "12 18 5273 8 5 28.75 7 18 18 1 1 18 1 15 18 3 200 5 6.5" "16 26 9273 12 5 32.75 7 26 26 1 1 26 1 23 26 3 200 9 6.5" \
+        "9 12 2473 3 8 35.75 7 12 12 1 1 12 1 9 12 3 200 0 6.5" > "$d/tls.want"
+      for k in 1 2 3; do cmp -s "$d/tls.gd$k.out" "$d/tls.want" || fail "tls: a library's thread-locals in a static program answer wrong (gd$k)"; done ;;
+    esac
     echo "tls: four threads over their own thread-locals, and ${tcc%% *}'s and mooncc's read alike"
   else
     gate_partly "  (tls: no ${tcc%% *} to read mooncc's thread-locals)"
@@ -1036,6 +1046,13 @@ EOF
     || { cat "$d/so.log" >&2; fail "shared: mooncc -t t32 -os linux -shared"; }
   so=$(arm-none-eabi-readelf -hdr "$d/libso.so")
   for w in "ELF32" "DYN (" "(REL)" "R_ARM_GLOB_DAT" "R_ARM_RELATIVE"; do
+    case $so in *"$w"*) ;; *) fail "shared: no $w in the object" ;; esac
+  done
+  # ..and thread-locals: a module and an offset asked for each import, a module for each own
+  moonrun -t t32 -os linux -fpic -shared -o "$d/libtls.so" test/cc/tls/so.c > "$d/so.log" 2>&1 \
+    || { cat "$d/so.log" >&2; fail "shared: mooncc's thread-locals on t32 linux"; }
+  so=$(arm-none-eabi-readelf -lrW "$d/libtls.so")
+  for w in " TLS " "R_ARM_TLS_DTPMOD32" "R_ARM_TLS_DTPOFF32     00000000   theirs" "__tls_get_addr"; do
     case $so in *"$w"*) ;; *) fail "shared: no $w in the object" ;; esac
   done
   # -fpic reaches a name it does not lay through the got: the link makes that load a nop

@@ -896,7 +896,12 @@
        (g 'gregs nm @ (s . y . _) (gas-regname (gtgt g) s @ r (nom? r ? ['v r y] 'bad))
           _ (g 'glob nm @ (a . b . _) ['g a b] 'bad)))
    ; the form that takes a global's address
-   (lola g lbl) (tls? g lbl ? 'tpa 'la)
+   ; ..a thread-local's by the loader where the object may be a library's: a call, whose name
+   ; picla lays as the target's own sequence
+   (lola g t lbl)
+    (? !(tls? g lbl) [['la t lbl]]
+       (xkask? g 'gd) [['call 'tgd lbl] ['mov t 'r0]]
+       [['tpa t lbl]])
    ; a wide literal's label, its image laid beside the static compound literals -> label | 'bad
    (lowlit g ty ini)
     (: m (peep g 'wlitm () @ m0 (m0 ? m0 (: t {} _ (pin g 'wlitm t) t)))
@@ -913,7 +918,7 @@
                             ['m off ty] ['a [(wty g) 'r4 ()] ty off]
                             ; a VLA: its block's address in a cell
                             ['p po ty] (lomk g @ t ['a [(wty g) t [['ld t 'r4 po]]] ty 0])
-                            ['g lbl ty] (lomk g @ t ['a [(wty g) t [[(lola g lbl) t lbl]]] ty 0])
+                            ['g lbl ty] (lomk g @ t ['a [(wty g) t (lola g t lbl)] ty 0])
                             (lono g ['var nm]))
          ['deref p]
           ; a pointer's third slot, where it is not 0, the alignment its pointee's address carries
@@ -1676,7 +1681,7 @@
          ; a word or less read off a file-scope integer past a word, not volatile: its low word's load alone
          ((['cast ty ['var nm]] && ity? ty && !(wval? g ty || pair? g ty)) && two? (lonw g env nm))
           (lonw g env nm @ [lbl ty0]
-             (lomk g @ t (lox g env ['cast ty ['lov (loload g [(wty g) t [[(lola g lbl) t lbl]]] (wty g) (mp? g ? (tsz g ty0 - wsize g) 0))]])))
+             (lomk g @ t (lox g env ['cast ty ['lov (loload g [(wty g) t (lola g t lbl)] (wty g) (mp? g ? (tsz g ty0 - wsize g) 0))]])))
          ; a shift, product or quotient of two integer literals: its value, never a helper's call
          ((['bin op a b] && elem op '(shl shr * / %) && lokq? a && lokq? b) && (cfty (gtm g) e @ [v ty] (cint? v && ity? ty) _ ()))
           (cfty (gtm g) e @ [v ty] (lox g env ['cast ty ['num v]]))

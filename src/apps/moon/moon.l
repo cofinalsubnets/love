@@ -583,7 +583,9 @@
    ; the add's pc) and loaded, which the link makes a nop where it lays the name itself. a
    ; thread-local's offset is pooled too (R_ARM_TLS_LE32), the thread pointer added
    (picla tgt pc laid fs)
-    (? (thumb-hosted? tgt && any (f \ two? f && <f = 'tpa) fs)
+    (? (any (f \ two? f && <f = 'call && f 1 = 'tgd && two? >>f) fs)
+        (picla tgt pc laid (catall (map (f \ (two? f && <f = 'call && f 1 = 'tgd && two? >>f ? (tgd tgt (f 2) laid) [f])) fs)))
+       (thumb-hosted? tgt && any (f \ two? f && <f = 'tpa) fs)
         (picla tgt pc laid (catall (map (f \ (? (two? f && <f = 'tpa)
                                                 [['align 4] ['lapool (f 1)] ['raw [['fix 4 ['elf 108] (f 2) 0]]] ['addtp (f 1)]]
                                                 [f])) fs)))
@@ -596,6 +598,17 @@
        (tgt = 'i386) (pic386 fs)
        fs)
    (lkey x) (string? x ? (intern x) x)
+   ; a thread-local's address asked of the loader, in the return register: x64's 16 bytes of
+   ; general dynamic, a64's descriptor call, riscv's and arm's general dynamic
+   (tgd tgt l laid)
+    (tgt @
+       'x64 [['raw [102 72 141 61 ['fix 4 '(elf 19) l -4] 102 102 72 232 ['fix 4 '(elf 4) '__tls_get_addr -4]]]]
+       'a64 [['raw (catall (map ([k w] \ (? k [['fix 0 ['elf k] l 0]]) + map (i \ w >> 8 * i & 255) ^4)
+                             [[562 0x90000000] [563 0xf9400001] [564 0x91000000] [569 0xd63f0020] [0 0xd53bd041] [0 0x8b000020]]))]]
+       'rv64 (: n (peep laid " gd" 0) _ (pin laid " gd" (n + 1))
+                [['label (name ".L0 gd\(n)")]
+                 ['raw [['fix 0 '(elf 22) l 0] 23 5 0 0 ['fix 4 'plo12i l 0x50513]]] '(call __tls_get_addr)])
+       [['align 4] '(lapool r0) ['raw [['fix 4 '(elf 104) l -8]]] '(addpc r0) '(call __tls_get_addr)])
    ; the names a unit's forms lay, as picla asks them
    (laidin ns fss)
     (: t (foldl (\ t n (pin t (lkey n) 1)) {} ns)
@@ -1669,7 +1682,9 @@
                       (a \ b \ (a = 'link-overfull ? (udie 1 "cc: the image overfills \(dev)'s \((b 0) < 0x800000 ? "flash" "RAM"): \(b 1) bytes, room for \(b 2)")
                                   (scare a b))))
              arm? (ldbare32 tgt runs set () relo gc)
-             (so || dx) (ldshared tgt (last (usplit 47 dst)) (map (l \ l @ (":" + f) f "lib\(l).so") libs) set prod (dx ? ip ()) (elem 'sfp xk))
+             (so || dx) (trap (_ \ ldshared tgt (last (usplit 47 dst)) (map (l \ l @ (":" + f) f "lib\(l).so") libs) set prod (dx ? ip ()) (elem 'sfp xk)) 0
+                          (a \ b \ (a = 'link-tls-exec ? (udie 1 "cc: the thread-local '\(b)' is reached as a program's own: compile it with -fpic for a -shared object")
+                                      (scare a b))))
              (ldlink tgt pie org set prod rdme (elem 'sfp xk) gc))
        ; the ei_osabi brand is ldlink's, so kore's `ld` and this driver agree
        nw (ld-write dst ps)
@@ -2112,6 +2127,8 @@
        ; an arm exe under a system loader is a pie: absolute movw/movt in its text could not slide
        _ (string? (f 'ip) && thumb-hosted? (f 'tgt) && !(f 'pic) &&
           (f 'npic ? (udie 2 "cc: -dynamic-linker on arm lays a pie: drop -fno-pic") (pin f 'pic "-fpie")))
+       ; what a loader reads has its thread-locals placed by it, and -fpic says the object may be a library's
+       _ ((f 'so || string? (f 'ip) || elem (f 'pic) '("-fpic" "-fPIC")) && elem (f 'tgt) '(x64 a64 rv64 t32a) && xkon f 'gd)
        ; ..and android's arm abi is softfp: its libraries take a float in the words
        _ (string? (f 'ip) && starts? (f 'ip) "/system/" && thumb-hosted? (f 'tgt) && !(f 'nofp) && xkon f 'sfp)
        ; no nest on disk: the carried source, pinned once so every TU shares one inflate

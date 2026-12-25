@@ -2494,6 +2494,52 @@ if command -v aarch64-linux-gnu-gcc > /dev/null && command -v qemu-aarch64 > /de
   [ $a -eq 42 ] || fail "an a64 -shared object's data imports under ld.so (got $a want 42)"
 fi
 
+# -- a library's thread-locals: gcc's build of the pair is the oracle. each library over the same
+# program, three threads: ours, our object by gcc's link, gcc's objects of each model by ours,
+# our -S by gcc; then the pair as one static program, and under the system loader
+# ltls CC RUN FLAGS LABEL: moonrun's flags, the cross gcc and what runs its programs
+ltls() {
+  lc=$1 lr=$2 lf=$3 ln=$4 lx=$ho/.ltls.$4 li=$5 lu=$6
+  ltgo() { timeout 120 $lr "$1" > "$lx.got" 2> /dev/null && cmp -s "$lx.want" "$lx.got" || fail "tls: $ln, $2 answers wrong"; }
+  ltlib() {
+    $lc -O1 -o "$lx.x" test/cc/tls/somain.c "$lx.so" -Wl,-rpath,"$PWD/$ho" -rdynamic -lpthread > "$lx.log" 2>&1 || { cat "$lx.log" >&2; fail "tls: $ln, $1 does not link"; }
+    ltgo "$lx.x" "$1"; }
+  ltmoon() { moonrun $lf "$@" > "$lx.log" 2>&1 || { cat "$lx.log" >&2; fail "tls: $ln, mooncc $*"; }; }
+  $lc -O1 -shared -fPIC -o "$lx.so" test/cc/tls/so.c || fail "tls: $ln, the oracle library"
+  $lc -O1 -o "$lx.x" test/cc/tls/somain.c "$lx.so" -Wl,-rpath,"$PWD/$ho" -rdynamic -lpthread || fail "tls: $ln, the oracle program"
+  $lr "$lx.x" > "$lx.want" || fail "tls: $ln, the oracle"
+  [ "$(wc -l < "$lx.want")" -eq 3 ] || fail "tls: $ln, the oracle printed no three lines"
+  for o in 0 2; do
+    ltmoon -O$o -shared -o "$lx.so" test/cc/tls/so.c; ltlib "our library at -O$o"
+    ltmoon -O$o -fPIC -c -o "$lx.o" test/cc/tls/so.c
+    $lc -shared -o "$lx.so" "$lx.o" || fail "tls: $ln, gcc's link of our object"; ltlib "our object at -O$o by gcc's link"
+    ltmoon -O$o -o "$lx.s1" "$lx.o" test/cc/tls/somain.c; ltgo "$lx.s1" "our -fPIC object at -O$o in a static program"
+    ltmoon -O$o -dynamic-linker "$li" -o "$lx.d1" test/cc/tls/so.c test/cc/tls/somain.c -l:libc.so.6
+    ltgo "$lx.d1" "a -dynamic-linker program at -O$o"
+  done
+  for lm in "" $lu; do
+    case $lf in *rv64*) lm="$lm -fno-asynchronous-unwind-tables -fno-unwind-tables" ;; esac
+    $lc -O2 -fPIC $lm -c -o "$lx.o" test/cc/tls/so.c || fail "tls: $ln, gcc $lm"
+    ltmoon -shared -o "$lx.so" "$lx.o"; ltlib "gcc's object ($lm) by our link"
+    ltmoon -o "$lx.s2" "$lx.o" test/cc/tls/somain.c; ltgo "$lx.s2" "gcc's object ($lm) in a static program"
+  done
+}
+ltls "$cc_g" "" "" x64 /lib64/ld-linux-x86-64.so.2 "-ftls-model=initial-exec -mtls-dialect=gnu2"
+moonrun -fPIC -S -o "$ho/.ltls.s" test/cc/tls/so.c > /dev/null 2>&1 && $cc_g -shared -o "$ho/.ltls.x64.so" "$ho/.ltls.s" || fail "tls: x64, gcc could not take mooncc -fPIC -S"
+lx=$ho/.ltls.x64 lc=$cc_g lr= ln=x64; ltlib "our -S"
+for t in a64:aarch64:/lib/ld-linux-aarch64.so.1 rv64:riscv64:/lib/ld-linux-riscv64-lp64d.so.1; do
+  t2=${t#*:} t1=${t%%:*}; tm=${t2%%:*} ti=${t2#*:}
+  if command -v $tm-linux-gnu-gcc > /dev/null && command -v qemu-$tm > /dev/null && [ -e "/usr/$tm-linux-gnu$ti" ]; then
+    ltls "$tm-linux-gnu-gcc" "qemu-$tm -L /usr/$tm-linux-gnu" "-t $t1" $t1 "$ti" -ftls-model=initial-exec
+  else
+    gate_partly "  (a library's thread-locals on $t1 skipped: no $tm-linux-gnu-gcc, qemu-$tm or its glibc)"
+  fi
+done
+# ..an object laid for a program refuses, by the name of the flag it wants
+moonrun -c -o "$ho/.ltls.o" test/cc/tls/so.c > /dev/null 2>&1 || fail "tls: mooncc -c so.c"
+moonrun -shared -o /dev/null "$ho/.ltls.o" 2>&1 | grep -q 'compile it with -fpic' || fail "tls: a program's thread-local in a -shared object was not refused by name"
+echo "tls: a library's thread-locals, ours and gcc's, by either link, over three threads"
+
 # -- -shared with a _start: run by the system loader itself, its libc named exactly
 cat > "$ho/.sorun.c" <<'EOF'
 #include <dlfcn.h>
