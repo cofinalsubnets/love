@@ -108,6 +108,7 @@
             "__volatile__" "__volatile" "__const" "__const__" "_Noreturn" "_Alignas"
             "_Thread_local" "__thread" "_Atomic")
    thrid '("_Thread_local" "__thread")
+   thrtgts '(x64 a64 i386 rv64 rv32 t32a mips)   ; the targets that start threads
    ; typeof, and C23's typeof_unqual, which drops the operand's top-level mask.
    ; `typeof` is not reserved in C11, so an object of that name reads as a declaration
    ; `_Atomic(T)`, a specifier, reads as one of them, its name respelled by atomtk
@@ -376,12 +377,12 @@
    (leadextern? ps ts) (leadkw? ps ts 'extern)
    ; `_Thread_local` or `__thread` among the specifiers: 1 where each thread gets a copy (the section
    ; ".tdata" marks the name for gen), () where the target starts no thread and one object serves,
-   ; or a string, the refusal: a typedef, or a target that starts threads and has no thread-local lowering
+   ; or a string, a typedef's refusal
    (leadthr? ps ts)
     (? !(peep ps 'thrs ()) ()
        !(thrat? ps ts) ()
        (leadkw? ps ts 'typedef) "'_Thread_local' on a typedef"
-       (ps 'tgt @ ('x64 || 'a64) 1 ('i386 || 'rv64 || 'rv32 || 't32a || 'mips) "thread-local storage is not carried on \(ps 'tgt)" _ ()))
+       (elem (ps 'tgt) thrtgts ? 1))
    (thrat? ps ts) (peep ps 'thrs () && leadkw? ps ts 'thread)
    (leadregister? ps ts) (leadkw? ps ts 'register)
    ; a file-scope `register T nm asm("R")`, GNU's global register variable: no storage laid.

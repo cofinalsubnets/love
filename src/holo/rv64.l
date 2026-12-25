@@ -508,6 +508,11 @@
    ;; or plo12s the word after it, which counts from the auipc
    (rv-afix k w label ad) [(fix 4 k label (w | (ad & 4294967295) << 32))]
    (rv-callr d)    (rvo 'jalr [1 [0 (rvn d)]])
+   ;; tpa: this thread's copy of a thread-local, local exec: lui, add tp, addi over the offset's halves
+   ;; (R_RISCV_TPREL_HI20, _TPREL_ADD, _TPREL_LO12_I)
+   (rv-tpa d label)
+    (rvn d @ dn ([(fix 0 ['elf 29] label 0)] + rvo 'lui [dn 0] + [(fix 0 ['elf 32] label 0)] + rvo 'add [dn dn 4]
+                 + [(fix 0 ['elf 30] label 0)] + rvo 'addi [dn dn 0]))
    (rv-la d label) (rvn d @ dn [(fix 8 'pcrel label (rv-pair dn (rv-word 'addi [dn dn 0])))])
 
    ;; the two-address IR repeats d as the first source. rm: 7 dynamic, 1 toward zero
@@ -586,7 +591,7 @@
           ('div . rv-div) ('rem . rv-rem) ('udiv . rv-udiv) ('urem . rv-urem)
           ('ldx . rv-ldx) ('stx . rv-stx) ('leax . rv-leax)
           ('ldxb . rv-ldxb) ('ldxh . rv-ldxh) ('stxb . rv-stxb)
-          ('call . rv-call) ('afix . rv-afix) ('la . rv-la) ('lar . rv-la) ('lia . rv-lia)
+          ('call . rv-call) ('afix . rv-afix) ('la . rv-la) ('tpa . rv-tpa) ('lar . rv-la) ('lia . rv-lia)
           ('tp . rv-tp)
           ('movsd . rv-fmov) ('movapd . rv-fmov) ('movss . rv-fmov)
           ('addsd . rv-fp3op 'addsd) ('subsd . rv-fp3op 'subsd)

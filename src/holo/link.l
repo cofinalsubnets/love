@@ -171,15 +171,16 @@
    (ld-mreladd s base es syms)
     (: (w o) (rdbe s (base + o) 4)
        (sx v b) (: m (2 ** b) h (m // 2) ((v & (m - 1) ^ h) - h))
-       (lo16 l sy) (? (l = ()) (scare 'link-mips-hi16 sy)
-                      (<l 1 = 6 && <l 2 = sy) (sx (w (<l 0)) 16)
-                      (lo16 >l sy))
+       (lo16 l n sy) (? (l = ()) (scare 'link-mips-hi16 sy)
+                        (<l 1 = n && <l 2 = sy) (sx (w (<l 0)) 16)
+                        (lo16 >l n sy))
        (add e l) (: k (e 1) v (w (e 0))
                     (? (k = 2) (sx v 32)
                        (k = 4) (: a ((v & 0x3ffffff) << 2) (peep (peep syms (e 2) ()) 1 0 = 0 ? a (sx a 28)))
                        (k = 10) (sx v 16 << 2)
-                       (k = 6) (sx v 16)
-                       (k = 5 || k = 9 && peep (peep syms (e 2) ()) 1 0 = 0) (((v & 0xffff) << 16) + lo16 l (e 2))
+                       (elem k '(6 50)) (sx v 16)                          ; 49 and 50 a thread-local's pair
+                       (k = 49) (((v & 0xffff) << 16) + lo16 l 50 (e 2))
+                       (k = 5 || k = 9 && peep (peep syms (e 2) ()) 1 0 = 0) (((v & 0xffff) << 16) + lo16 l 6 (e 2))
                        (elem k '(7 9 11)) (sx v 16)
                        (k = 12) (sx v 32)
                        0))
@@ -203,27 +204,34 @@
             243 (ld-cls '((1 4 abs32) (2 8 abs) (57 4 pc32) (17 4 j21) (19 8 pcrel) (26 4 hi20) (27 4 lo12i) (28 4 lo12s)
                           (16 4 b13) (44 2 cb) (45 2 cj) (23 4 phi20) (24 4 plo12i) (25 4 plo12s)
                           (33 1 add) (34 2 add) (35 4 add) (36 8 add) (37 1 sub) (38 2 sub) (39 4 sub) (40 8 sub)
-                          (46 2 clui) (47 4 gpi) (48 4 gps)))
+                          (46 2 clui) (47 4 gpi) (48 4 gps)
+                          (29 4 tphi20) (30 4 tplo12i) (31 4 tplo12s) (32 0 tpadd)))
             ; slot0 is the pc-relative field of whatever its opcode says: j, call0, l32r, a branch
             94 (ld-cls '((1 4 abs32) (20 3 slot0)))
             ; big-endian: the word's own kind, not abs32's little-endian one
             ; ..and ld-mgot's: gp16 gp32, _gp_disp's hi and lo, a local GOT16's lui
             8 (ld-cls '((2 4 mabs32) (4 4 mj26) (5 4 mhi16) (6 4 mlo16) (10 4 mb16)
-                        (256 4 mlo16) (257 4 mabs32) (258 4 mhi16) (259 4 mlo16) (260 4 mgotlui)))
+                        (256 4 mlo16) (257 4 mabs32) (258 4 mhi16) (259 4 mlo16) (260 4 mgotlui) (49 4 tpmhi) (50 4 tpmlo)))
             ; the thumb bit rides in S (st_value's bit 0) and every branch field drops bit 0, so
             ; ((S+A)|T) falls out of S+A; one image may mix cores, so the widest arm32 backend
-            40 (ld-cls '((2 4 w32) (3 4 r32) (42 4 p31) (28 4 acall) (29 4 a24) (10 4 bl) (30 4 b) (47 4 movw16) (48 4 movt16) (49 4 movw16p) (50 4 movt16p) (51 4 bcc) (96 4 gotprel)))
+            40 (ld-cls '((2 4 w32) (3 4 r32) (42 4 p31) (28 4 acall) (29 4 a24) (10 4 bl) (30 4 b) (47 4 movw16) (48 4 movt16) (49 4 movw16p) (50 4 movt16p) (51 4 bcc) (96 4 gotprel) (108 4 tpw)))
             ; every avr field but 32's is avr.l's to write
             83 (ld-cls '((1 4 abs32) (2 2 av7) (3 2 av13) (4 2 av16) (5 2 av16pm) (6 2 avlo8) (7 2 avhi8)
                          (9 2 avlo8neg) (10 2 avhi8neg) (12 2 avlo8pm) (13 2 avhi8pm) (18 4 avcall)
                          (24 2 avlo8gs) (25 2 avhi8gs) (26 1 av8)))
             ; gotoff S+A-GOT and gotpc GOT+A-P, laid by ld.l alone
-            3 (ld-cls '((1 4 w32) (2 4 r32) (4 4 r32) (9 4 gotoff) (10 4 gotpc) (20 2 w16) (21 2 r16) (22 1 w8) (23 1 r8)))}
+            3 (ld-cls '((1 4 w32) (2 4 r32) (4 4 r32) (9 4 gotoff) (10 4 gotpc) (20 2 w16) (21 2 r16) (22 1 w8) (23 1 r8) (17 4 tpw)))}
    ; a64's thread-pointer kinds -> (how shift): an add's imm12 (hi or lo, the lo checked or
    ; not), a load's scaled imm12, or initial-exec's adrp and ldr from the got
    ld-a64tp {'tphi12 '(hi 12) 'tplo12 '(lo 0) 'tplo12nc '(nc 0) 'tpst0 '(nc 0) 'tpst1 '(nc 1)
              'tpst2 '(nc 2) 'tpst3 '(nc 3) 'tpst4 '(nc 4) 'gottprel21 '(movz 16) 'gottprel12 '(movk 0)}
-   ld-tpkinds ('(tpoff tpoff32 gottpoff) + keys ld-a64tp)
+   ; riscv's and mips's halves of S + A - tp -> the field each fills
+   ld-tpfld {'tphi20 'hi20 'tplo12i 'lo12i 'tplo12s 'lo12s 'tpmhi 'mhi16 'tpmlo 'mlo16}
+   ld-tpkinds ('(tpoff tpoff32 gottpoff tpadd tpw) + keys ld-a64tp + keys ld-tpfld)
+   ; a thread-local takes the thread-pointer kinds alone, and only where the link lays a template
+   (ld-tlsok k tp sy glo)
+    (? (elem k ld-tpkinds) (charm? tp ? 0 (scare 'link-tls <sy))
+       (sy 2 = 6 || sy 3 = 0 && elem 'tls (glo <sy)) (scare 'link-tls-plain <sy))
    ; machine, kind -> its row, or a scare
    (ld-rk mach kind) (: t (ld-rtab mach) r (? (t = ()) () (t kind))
                         (two? r ? r (scare 'link-reloc kind)))
@@ -261,18 +269,19 @@
                          (-1073741824 <= v && v < 1073741824 ? (le32 ((bs 3 & 128) << 24 | v & 2147483647))))
           (refix-with be k bs sa p <r)))
    ; a REL field: S+A whole, or less P, or the backend's
-   (ld386 s off sv kind site)
+   (ld386 s off sv kind site tp)
     (: r (ld-rk 3 kind) w <r k (r 1)
        _ (elem k '(gotoff gotpc) ? (scare 'link-got kind))   ; this link lays no got
        sa (sv + rdle s off w)
-       v (elem k '(w32 w16 w8) ? sa (sa - site))
+       v (? (elem k '(w32 w16 w8)) sa (k == 'tpw) (sa - tp) (sa - site))
        (w @ 4 (le32 (ld-u32 v)) 2 (le16 (ld-u32 v)) [(ld-u32 v & 255)]))
    (ld-hex v) ("0x" + radix v 16)
    ; a field past its reach refuses, naming the symbol, the site and the target
-   (ldarm be s off sv kind site nm)
+   (ldarm be s off sv kind site nm tp)
     (: r (ld-rk 40 kind) k (r 1) sa (sv + rle32 s off)
        (? (k == 'w32) (le32 (ld-u32 sa))
           (k == 'r32) (le32 (ld-u32 (sa - site)))
+          (k == 'tpw) (le32 (ld-u32 (sa - tp)))
           (refix-with be k (map (i \ s (off + i)) ^4) sv site 4 @ f
              (two? f ? f (scare 'link-range [nm (ld-hex site) (ld-hex sv)])))))
 
@@ -1008,13 +1017,15 @@
               ; is always 4 bytes, an i386 one by kind.
               (? (arm? == 'i386)
                  (: w <(ld-rk 3 kind)
+                    _ (ld-tlsok (ld-rk 3 kind 1) tp sy glo)
                     (ro + w <= sz ? 0 (scare 'link-oob (peep ob 'id 0)),
                      relbox ? (scare 'link-i386-pie <sy),
                      go (off0 + ro + w) >es
-                        (ld386 s (off0 + ro) sv kind (base + ro)
+                        (ld386 s (off0 + ro) sv kind (base + ro) tp
                          . (snip s pos (off0 + ro) . acc))))
                  arm?
                  (ro + 4 <= sz ? 0 (scare 'link-oob (peep ob 'id 0)),
+                  ld-tlsok (ld-rk 40 kind 1) tp sy glo,
                   ; a relocatable image: each abs32 site for the loader to slide. a shared object
                   ; says (site import ()), the field holding the addend; a weak undefined stays zero
                   relbox && dyn != 1 && kind = 2 ? (pin relbox 0 ((base + ro) . relbox 0)),
@@ -1031,7 +1042,7 @@
                      (go (off0 + ro + 4) >es
                         ; a debug word naming what --gc-sections dropped: the tombstone, every bit
                         (((gone && string? <se && kind = 2) ? (le32 4294967295)
-                            (ldarm be s (off0 + ro) (charm? ix && kind = 2 ? 0 sv) kind (base + ro) <sy))
+                            (ldarm be s (off0 + ro) (charm? ix && kind = 2 ? 0 sv) kind (base + ro) <sy tp))
                          . (snip s pos (off0 + ro) . acc)))))
                  (: ; ld-mgot's mips kinds: S + A less _gp, or less the site (_gp_disp's lo four back)
                     mk (? (peep ob 'mach 0 != 8 || kind < 256) 0
@@ -1044,11 +1055,7 @@
                     row (ld-rk (peep ob 'mach 0) kind) w <row k (row 1)
                     abs64? (k == 'abs)
                     abs32? (elem k '(abs32 u32 s32 u16 u8))
-                    ; the thread-pointer kinds: S + A from tp
-                    _ (elem k ld-tpkinds && !(charm? tp) ? (scare 'link-tls <sy))
-                    ; ..and a thread-local takes no other: a plain read of one is its template's
-                    _ ((nelem k ld-tpkinds) && (sy 2 = 6 || sy 3 = 0 && elem 'tls (glo <sy)) ?
-                       (scare 'link-tls-plain <sy))
+                    _ (ld-tlsok k tp sy glo)
                     ; GOTTPOFF's mov or add from the got, relaxed as ld does to the same op on an
                     ; immediate: the three bytes ahead of the field rewritten
                     gx (? (k == 'gottpoff)
@@ -1109,6 +1116,10 @@
                     bs (? (two? ax) ax
                           (two? da) da
                           (k == 'tpoff) (le64 (ld-u64 (sa - tp)))
+                          (k == 'tpadd) ()          ; the add's, for relaxation: no field
+                          (ld-tpfld k) (: v (s64 (ld-u64 (sa - tp)))
+                                          (ld-fix be [w (ld-tpfld k)] (map (i \ s (off0 + ro + i)) ^4) v 0 @ r
+                                             (two? r ? r (scare 'link-range <sy))))
                           (two? px && <px = 233) (snip (le32 (ld-u32 (gv + 1))) 1 4 + [144])
                           gp (le32 (ld-u32 gv))
                           ; GOTTPOFF's addend is the -4 of its rip-relative field, gone with the got
@@ -1716,9 +1727,9 @@
        rx? (mach = 243 && any (q \ any (t \ any (e \ e 1 = 51) (q 'rela t)) (keys (q 'rela))) raw)
        objs0 (prep (map (q \ ld-form (q 'id) (rx? || mach != 243 ? q (ld-rvalign q)) mach) raw))
        rv (mach = 243)
-       ; a thread template (x64 and a64): .tdata then .tbss as file zeros, past the nifs, a pt_tls
+       ; a thread template: .tdata then .tbss as file zeros, past the nifs, a pt_tls
        tls? (ld-tls? objs0)
-       _ (tls? && !(elem mach '(62 183)) ? (scare 'link-tls target))
+       _ (tls? && !(elem mach '(62 183 243 3 40 8)) ? (scare 'link-tls target))
        ; em_386 and em_arm: ELF32 headers, symbols and REL fields; rv32, xtensa and mips the headers and symbols
        w32 (hf target 'w64 = 0)
        _ (w32 && pie ? (scare 'link-i386-pie target))
@@ -1741,10 +1752,11 @@
        objs (? rx? (ld-rvloop raw prep lay mach pie) (mach = 94) (ld-xtloop raw objs0 prep lay mach) objs0)
        sv (lay objs)
        end (sv "__end") n0 (sv "__n0") o0 (sv "__o0") d0 (sv "__d0") t1 (sv "__t1") o1 (sv "__o1")
-       ; the template, a symbol's offset its address less tp: x64's thread pointer is the
-       ; block's end on its alignment, a64's lies a 16-byte control block (aligned) before it
+       ; the template, a symbol's offset its address less tp: x64's and i386's thread pointer is the
+       ; block's end on its alignment, a64's and arm's lies a control block (two words, aligned)
+       ; before it, riscv's is its start and mips's 0x7000 past that
        tl0 (sv "__tl0") tl1 (sv "__tl1")
-       tp (tls? ? (mach = 183 ? (tl0 - ld-align tal 16) (tl0 + ld-align tal (tl1 - tl0))))
+       tp (tls? ? (mach @ 183 (tl0 - ld-align tal 16) 40 (tl0 - ld-align tal 8) 243 tl0 8 (tl0 + 28672) (tl0 + ld-align tal (tl1 - tl0))))
        r0 (sv "__r0")
        r1 (r0 + 8 * nrel)
        ; the file bytes end on 16, for .bss and .image; the slack is outside .love.rela, where

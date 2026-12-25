@@ -636,6 +636,34 @@ if [ $tgt = a64 ]; then
   readelf -lW "$r/tls2.t" | grep -q ' TLS ' || fail "tls: the a64 link laid no PT_TLS"
   echo "tls: clang's thread-locals read right $where, -O0 and -O2, two threads, no libc, every width"
 fi
+# thread-locals on the hosted 32-bit targets and rv64: mooncc's own over four threads, plain, -g and
+# (where it is taken) -fpic, and each compiler reading the other's
+case $tgt in i386|rv64|rv32|t32a|mips)
+  trun= tpc= tcc="clang -O2 -w -fno-pie -ftls-model=local-exec -ffreestanding -c"
+  case $tgt in
+    i386) tpc=-fpic; tcc="gcc -m32 -O2 -w -fno-pie -ftls-model=local-exec -c" ;;
+    rv64) trun=qemu-riscv64; tcc="$tcc --target=riscv64-linux-gnu -mno-relax" ;;
+    rv32) trun=qemu-riscv32; tcc="$tcc --target=riscv32-linux-gnu -march=rv32imac -mabi=ilp32 -mno-relax" ;;
+    t32a) trun=qemu-arm tpc=-fpic; tcc="$tcc --target=arm-linux-gnueabihf -mthumb -march=armv7-a -mfpu=vfpv3-d16 -mtp=cp15" ;;
+    mips) trun="qemu-mips -cpu 24Kc"; tcc="$tcc --target=mips-linux-gnu -march=mips32r2 -msoft-float -mno-abicalls -fno-pic" ;;
+  esac
+  tlsrun() {        # NAME SRC..: linked for linux, and run
+    tn=$1; shift
+    moonrun -t $tgt -os linux -o "$d/tls.$tn" "$@" > "$d/tls.log" 2>&1 || { cat "$d/tls.log" >&2; fail "tls: $tn did not build"; }
+    timeout 120 $trun "$d/tls.$tn" || fail "tls: $tn read its thread-locals wrong (exit $?)"; }
+  for o in "-O0" "-O2" "-O2 -g" $tpc; do tlsrun "own$(echo "$o" | tr -d ' ')" $o test/cc/tls/own.c test/cc/tls/far.c; done
+  if have ${tcc%% *}; then
+    $tcc -o "$d/tls.far.o" test/cc/tls/far.c 2> "$d/tls.log" || { cat "$d/tls.log" >&2; fail "tls: ${tcc%% *} could not build far.c"; }
+    $tcc -o "$d/tls.rd.o" test/cc/tls/reads.c 2> "$d/tls.log" || { cat "$d/tls.log" >&2; fail "tls: ${tcc%% *} could not build reads.c"; }
+    for o in -O0 -O2; do
+      tlsrun theirs$o $o test/cc/tls/own.c "$d/tls.far.o"
+      tlsrun ours$o $o test/cc/tls/laid.c "$d/tls.rd.o"
+    done
+    echo "tls: four threads over their own thread-locals, and ${tcc%% *}'s and mooncc's read alike"
+  else
+    gate_partly "  (tls: no ${tcc%% *} to read mooncc's thread-locals)"
+  fi ;;
+esac
 if [ $tgt = i386 ]; then
   # abi386/host.c by mooncc linked with gcc's peer.c, each calling the other, -mregparm 0..3
   for rp in 0 1 2 3; do

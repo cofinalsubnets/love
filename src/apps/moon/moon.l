@@ -182,7 +182,8 @@
         + map (n \ "__GCC_HAVE_SYNC_COMPARE_AND_SWAP_\(n)") ws))
    ; C11's conditional features (6.10.8.3): an absence only where it refuses; u"" is utf-16, U"" utf-32
    (featdefs tgt)
-    ('("__STDC_NO_THREADS__=1" "__STDC_UTF_16__=1" "__STDC_UTF_32__=1")
+    ('("__STDC_UTF_16__=1" "__STDC_UTF_32__=1")
+     + (elem tgt '(x64 a64 i386 rv64 rv32 t32a mips) ? () '("__STDC_NO_THREADS__=1"))
      + (elem 1 (atomws tgt) ? () '("__STDC_NO_ATOMICS__=1"))   ; a byte's rmw is what the rest lack
      + (tgt = 'avr ? '("__STDC_NO_COMPLEX__=1") ()))
    ; gcc's <stdint>/<limits>/<float.h> predefines, forked on word width and wchar, each gcc's
@@ -579,9 +580,14 @@
        (tgt != 'a64 || !(two? wu) ? fs (catall (map (f \ (la? f ? [['align 8] ['lia (f 1) (f 2)]] [f])) fs))))
    ; arm under -fpic: an address this unit lays is pc-relative, movw/movt from the pc an add
    ; reads; any other is its got slot's word, pooled as R_ARM_GOT_PREL (-8 counts the word to
-   ; the add's pc) and loaded, which the link makes a nop where it lays the name itself
+   ; the add's pc) and loaded, which the link makes a nop where it lays the name itself. a
+   ; thread-local's offset is pooled too (R_ARM_TLS_LE32), the thread pointer added
    (picla tgt pc laid fs)
-    (? !pc fs
+    (? (thumb-hosted? tgt && any (f \ two? f && <f = 'tpa) fs)
+        (picla tgt pc laid (catall (map (f \ (? (two? f && <f = 'tpa)
+                                                [['align 4] ['lapool (f 1)] ['raw [['fix 4 ['elf 108] (f 2) 0]]] ['addtp (f 1)]]
+                                                [f])) fs)))
+       !pc fs
        (thumb-hosted? tgt) (catall (map (f \ (? !(two? f && <f = 'la) [f]
                                          (peep laid (lkey (f 2)) 0) [('lap . >f)]
                                          [['align 4] ['lapool (f 1)] ['raw [['fix 4 'gotprel (f 2) -8]]]

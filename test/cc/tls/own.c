@@ -49,6 +49,9 @@ int main(void) {
   void *r;
   int m = fresh();
   if (m) return m;
+#ifdef TlsAlone                      /* a kernel moonlibc starts no thread on */
+  return a == 8 && plain == 101 ? 0 : 22;
+#endif
   for (int i = 0; i < 4; i++) if (pthread_create(&t[i], 0, run, &at[i])) return 20;
   for (int i = 0; i < 4; i++) { pthread_join(t[i], &r); if (r) return 30 + (int) (long) r; }
   for (int i = 0; i < 4; i++) if (at[i] == &a) return 21;

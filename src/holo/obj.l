@@ -313,7 +313,12 @@
        (rel-c k aux) (elem k '(rel32 pc32 rel16 pc8) || aux != 0)
        (mrg? r) (: w (o-where wx (r 2))
                    (two? w && 0 < ((ln (<w - 1)) 2 & 16) && !(o-has? gbset (r 2)) && rel-c (r 1) (r 3)))
-       mlabs (x86 ? (uniq (map (r \ show (r 2)) (filter mrg? allrel))) ())
+       ; a thread-local reach names its label, which is stt_tls, defined here or not
+       (tlsk? k) (k @ ['elf n] (o-tlsn? (x86 ? 'i386 'arm) n) _ 0)
+       (tlsl? r) (tlsk? (r 1) && two? (o-where wx (r 2)) && !(o-has? gbset (r 2)))
+       tlsx (o-names (map (r \ show (r 2)) (filter (r \ tlsk? (r 1)) allrel)))
+       (sec-tls? si) (0 < si && 0 < ((ln (si - 1)) 2 & 1024))
+       mlabs (x86 ? (uniq (map (r \ show (r 2)) (filter (r \ mrg? r || tlsl? r) allrel))) ())
        mset (o-names mlabs)
        loc0s (o-names loc0)
        mnew (filter (l \ !(o-has? loc0s (intern l))) mlabs)
@@ -339,7 +344,8 @@
                ; the branch kinds too: a branch across sections has no room in its field for the
                ; offset; nor a pc-relative reach into data
                (o-locs (\ si lbl (sec-exec? si && !(o-has? fnset lbl))) '(movw16 movt16 movw16p movt16p abs32 b bcc bl)
-                + o-locs (\ si lbl (!(sec-exec? si) && !(o-has? gset lbl))) '(movw16 movt16 movw16p movt16p)))
+                + o-locs (\ si lbl (!(sec-exec? si) && !(o-has? gset lbl))) '(movw16 movt16 movw16p movt16p)
+                + o-locs (\ si lbl !(o-has? gset lbl)) [['elf 108]]))
        ; -- symbol indices: NULL, a section symbol each, those locals, funcs, globs, exts;
        ; every local ahead of the first global, where .symtab's sh_info points --
        nloc (#locs + #labss) nfun #funcnames nglob #globnames nabs #abss
@@ -372,6 +378,7 @@
            (<>r == 'dabs32) (o-where wx <>>r @ w [<r (le32 (<>w + <>>>r))])
            (<>r == 'abs16) (a32k <>r <>>r <>>>r @ sl [<r (le16 <>sl)])
            (<>r == 'abs8) (a32k <>r <>>r <>>>r @ sl [<r [(<>sl & 255)]])
+           (tlsk? <>r) [<r (le32 <>>>r)]
            ())
        ; ..a movw16/movt16's, scattered into the imm16 by patch-with
        (mw-at r) (nelem <>r '(movw16 movt16) ? () (mwloc <>>r @ sl (<>sl @ 0 () [<r (patch-with be <>r <>sl 0 4 <>>>r)])))
@@ -399,7 +406,7 @@
        ; i386's types and sizes, as objsecsn's: an asm text's as it says, else from the data
        (o-asm? nm) (o-has? adata (name nm) || o-has? mnews (name nm))
        (o-xtype nm) (two? (o-where wx (fn-obj nm)) ? 1 (o-ftype wx nm))
-       (o-dtype nm) (x86 ? (o-asm? nm ? (o-xtype nm) 1) 1)
+       (o-dtype nm) (? (sec-tls? <(o-place nm)) 6 (x86 && o-asm? nm) (o-xtype nm) 1)
        (o-ftyp nm) (x86 ? (o-xtype nm) 2)
        ; a literal pool's label sits in the text but is data: even, an object, so a pc-relative reach lands on it
        (o-pool? nm) (starts? (show nm) ".lp")
@@ -410,7 +417,7 @@
                                            (sec-exec? si && !(o-pool? (cap e)) ?
                                               (elf-sym32 (stroffs i) 0 (o-ftyp (cap e)) si (off | tb) (o-xsize [si off] (cap e)))   ; stb_local, +thumb bit
                                               (x86 ? (elf-sym32 (stroffs i) 0 (o-dtype (cap e)) si off (o-dsize [si off] (cap e)))
-                                                 (elf-sym32 (stroffs i) 0 1 si off 0)))))      ; stb_local stt_object
+                                                 (elf-sym32 (stroffs i) 0 (sec-tls? si ? 6 1) si off 0)))))      ; stb_local stt_object
                                  locs))
            fsyms (catall (o-mapi (\ i fs (o-place fs @ w
                                             (o-vis fs (elf-sym32 (stroffs (nloc + i))
@@ -426,7 +433,7 @@
            asyms (catall (o-mapi (\ i p (elf-sym32 (stroffs (nloc + nfun + nglob + i)) 1 0 65521 <>p 0)) abss))
            ; a weak undef resolves to zero at static link
            esyms (catall (o-mapi (\ i e (o-vis e (elf-sym32 (stroffs (nloc + nfun + nglob + nabs + i))
-                                                 (o-has? wkset e ? 2 1) 0 0 0 0)))
+                                                 (o-has? wkset e ? 2 1) (o-has? tlsx e ? 6 0) 0 0 0)))
                                  exts))
            ssyms (catall (o-mapi (\ i l (elf-sym32 0 0 3 (i + 1) 0 0)) lanes))
            flsyms (string? fname ? (elf-sym32 (stroffs0 0) 0 4 65521 0 0) ())          ; stt_file under shn_abs
@@ -461,6 +468,7 @@
                 (mwloc lbl @ sl
                    (<>sl != 0 ? (scare 'obj32-lap-offset lbl)
                       (o-rel32 off <sl $ k == 'movw16p ? r-thm-movwp r-thm-movtp)))
+               ['elf n] (tlsk? k ? (o-rel32 off (fnsym lbl) n) (scare 'obj32-reloc k))
                (scare 'obj32-reloc k)))
           rs))
        rels (map (o-rels32 * ln-rl) lanes)
@@ -538,6 +546,9 @@
      + (two? imgforms ? [[".love.image"  1 3 16 imgforms]] ()))
    ; a named section a compiler emits: progbits on the widest grain its globals ask and no wider,
    ; as objects' pieces may tile one array (the kernel's .videocards); writable unless ro.
+   ; whether relocation n of target's is one of its thread-local kinds
+   (o-tlsn? target n) (peep {'x64 [16 23] 'a64 [512 573] 'rv64 [29 32] 'rv32 [29 32] 'mips [37 50] 'i386 [14 19] 'arm [104 111]} target () @ r
+                         (two? r && <r <= n && n <= <>r))
    ; .tdata and .tbss are the thread's template: SHF_TLS
    (objsec-named nm forms ro) [nm (nm = ".tbss" ? 8 1) (? (elem nm '(".tdata" ".tbss")) 1027 (ro = 'lo) 131 ro 2 3) (o-dalign 1 forms) forms]   ; 'lo: wa, link order
    ; ..and the code twin, for a function that named its own section; flags 6 = alloc|execinstr.
@@ -1730,7 +1741,7 @@
        (mrg? r) (: w (o-where wx (r 2))
                    (two? w && 0 < ((ln (<w - 1)) 2 & 16) && !(o-has? gbset (r 2)) && rel-c (r 1) (r 3)))
        ; ..and a thread-local reach names its label, as gas and llvm lay it
-       (tlsk? k) (k @ ['elf n] (? (target = 'x64) (16 <= n && n <= 23) (target = 'a64) (512 <= n && n <= 573) 0) _ 0)
+       (tlsk? k) (k @ ['elf n] (o-tlsn? target n) _ 0)
        (tlsl? r) (tlsk? (r 1) && two? (o-where wx (r 2)) && !(o-has? gbset (r 2)))
        ; riscv names every local it reaches, and each pair's auipc label, as gas does
        rvas '(as8 as16 as32 as64)
@@ -1738,12 +1749,12 @@
        (rvloc? l) (two? (o-where wx l) && !(o-has? gbset l) && !(o-has? fgs l))
        fakes (map (p \ show (p 1)) (sort (map (k \ [(wx k) k]) (filter o-fake? (keys wx)))))
        mlabs (? (target = 'x64) (uniq (map (r \ show (r 2)) (filter (r \ mrg? r || tlsl? r) allrel)))
-                (target = 'a64) (uniq (map (r \ show (r 2)) (filter tlsl? allrel)))
+                (a64 || mp) (uniq (map (r \ show (r 2)) (filter tlsl? allrel)))
                 rv (uniq (map show (filter rvloc? (catmap (r \ (elem (r 1) rvas ? [(r 2) <(r 3)] [(r 2)])) allrel))) + fakes)
                 ())
        fkat (foldl (\ t k (wx (name k) @ w (pin t (show <w + " " + show <>w) (name k)))) {} fakes)
        ; a name a thread-local reach names is stt_tls, defined here or not
-       tlsx (elem target '(x64 a64) ? (o-names (map (r \ show (r 2)) (filter (r \ tlsk? (r 1)) allrel))) {})
+       tlsx (o-names (map (r \ show (r 2)) (filter (r \ tlsk? (r 1)) allrel)))
        mset (o-names mlabs)
        loc0s (o-names loc0)
        mnew (filter (l \ !(o-has? loc0s (intern l))) mlabs)

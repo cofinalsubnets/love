@@ -3,8 +3,8 @@
 #include <pthread.h>
 
 /* a thread's record, at the top of its own stack and its thread pointer: self first, as %fs:0
- * reads it, a program's tls template copied just under it. a64's template lies above the
- * thread pointer, so there tp is a control block under the record, its first word the record.
+ * reads it, a program's tls template copied just under it. a variant I template (impl.h's
+ * TlsRec) has a thread pointer of its own under the record, a word there naming the record.
  * linux clears tid and wakes its futex when the thread is gone, which is all a join waits
  * for; freebsd's thr_exit sets gone instead, and netbsd's _lwp_wait waits on tid */
 struct __pthread { void *self; void *(*fn)(void *); void *arg; void *ret; void *map; unsigned long len; volatile int tid;

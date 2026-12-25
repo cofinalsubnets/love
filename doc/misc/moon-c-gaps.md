@@ -43,8 +43,9 @@ What stands between here and freestanding C11:
 | construct | probe and message |
 |---|---|
 | `_Atomic` on a complex type, a vector, a `_BitInt` or past a word | `_Atomic on a complex type is not carried out`, `x64: no 16-byte _Atomic object`. An atomic struct as a parameter or a return refuses: clang passes it in memory, gcc as the plain struct. A member of an atomic struct refuses too (clang's error, gcc's warning). A read-modify-write the target has none of refuses by its builtin's name (`mips: no __atomic_fetch_add of a 1-byte object`) |
-| `_Thread_local` past x64 and a64 | `static _Thread_local int x;` on i386, rv64, rv32, hosted t32 or mips: `thread-local storage is not carried on rv64`. The targets that start no thread lay the one plain object |
 | a thread-local in a shared object | `-shared` over any `_Thread_local`: `link-tls`; only local exec is laid, an executable's |
+| `-S` for mips | `mooncc -t mips -S x.c` writes an empty file and exits 0 |
+| `-S` read back past x64 and a64 | `int g; int f(void) { return g; }` through `-S` and `-c` on i386, rv64, rv32 or hosted t32: `no (gas-directive ".reloc") in file-scope asm`; the relocations print as numbers there |
 | a VLA with an initializer | `int a[n] = {0};` — `parse error near ;`. C's own rule, not a gap |
 | `_Pragma("pack(..)")` | stays in the stream and refuses at parse; `#pragma pack` is read (below) |
 | `#include_next` | `invalid preprocessing directive #include_next` — refused rather than ignored, since ignoring it drops a header in silence |
@@ -102,7 +103,8 @@ target. Per target:
 
 `__CHAR_UNSIGNED__` tracks the char mooncc lays (`(char)200 < 0` is 0 on a64 and rv64, 1 on x64);
 `-funsigned-char`/`-fsigned-char` override it. `__STDC_NO_THREADS__` is
-defined everywhere, `__STDC_UTF_16__`/`__STDC_UTF_32__` too, `__STDC_NO_ATOMICS__` where a byte has no
+defined where the target starts no thread (there a `_Thread_local` is one plain object),
+`__STDC_UTF_16__`/`__STDC_UTF_32__` everywhere, `__STDC_NO_ATOMICS__` where a byte has no
 atomic read-modify-write. `__STDC_NO_COMPLEX__` is avr's alone,
 where `_Complex` refuses, and `__STDC_NO_VLA__` is nowhere: test/gate/moon.sh holds each to what
 compiles.

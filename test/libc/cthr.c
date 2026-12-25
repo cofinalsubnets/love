@@ -15,6 +15,9 @@ static int bump(void *arg) {
   for (int i = 0; i < 20000; i++) { mtx_lock(&mu); count++; mtx_unlock(&mu); }
   return (int) (long) arg; }
 
+static thread_local int own = 5;
+static int owner(void *arg) { for (int i = 0; i < 100; i++) own += (int) (long) arg; return own; }
+
 static cnd_t cv;
 static int turn;
 static int pass(void *arg) {
@@ -60,6 +63,10 @@ int main(void) {
   for (int i = 0; i < 8; i++) say_s("create", ans(thrd_create(&t[i], bump, (void *) (long) (i - 3))));
   for (int i = 0; i < 8; i++) { thrd_join(t[i], &r); say_n("join", r); }
   say_n("count", count);
+
+  for (int i = 0; i < 4; i++) thrd_create(&t[i], owner, (void *) (long) i);
+  for (int i = 0; i < 4; i++) { thrd_join(t[i], &r); say_n("own", r); }
+  say_n("own.main", own);
 
   say_s("cnd.init", ans(cnd_init(&cv)));
   for (int i = 0; i < 3; i++) thrd_create(&t[i], pass, (void *) (long) i);

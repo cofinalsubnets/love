@@ -1,7 +1,9 @@
 #pragma once
-/* C11's threads, over the pthread members; the values are glibc's. no thread_local: mooncc lays
- * a _Thread_local as one plain object, so the word refuses here rather than share it */
+/* C11's threads, over the pthread members; the values are glibc's */
 #include <time.h>
+#ifndef __cplusplus
+# define thread_local _Thread_local
+#endif
 typedef unsigned long thrd_t;
 typedef struct { int __lock, __kind, __count; unsigned long __owner; } mtx_t;
 typedef struct { int __seq; } cnd_t;

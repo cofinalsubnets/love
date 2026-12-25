@@ -592,15 +592,11 @@ printf 'extern int tl_ext;\nint main(void) { return tl_ext; }\n' > "$ho/.tlsplai
 moonrun -o "$ho/.tlsplain" "$ho/.tlsplain.c" "$ho/.tlsd.o" > "$ho/.tls.log" 2>&1 \
   && fail "tls: a plain read of gcc's thread-local linked"
 grep -q link-tls-plain "$ho/.tls.log" || { cat "$ho/.tls.log" >&2; fail "tls: a plain read of a thread-local was not refused by name"; }
-# ..and where it means nothing, or a target has no lowering, by name
+# ..and where it means nothing, by name
 tlsno() {
   printf '%s\n' "$3" > "$ho/.tlsno.c"
   moonrun -t $1 -c -o "$ho/.tlsno.o" "$ho/.tlsno.c" > "$ho/.tls.log" 2>&1 && fail "tls: -t $1 took: $3"
   grep -q -- "$2" "$ho/.tls.log" || { cat "$ho/.tls.log" >&2; fail "tls: -t $1 did not name its refusal of: $3"; }; }
-for t in i386 rv64 rv32 t32a mips; do
-  tlsno $t "not carried on $t" 'static _Thread_local int x = 3; int f(void) { return x; }'
-  tlsno $t "not carried on $t" 'int f(void) { static __thread int x; return x; }'
-done
 tlsno x64 "is 'static' or 'extern'" 'void f(void) { _Thread_local int x; }'
 tlsno x64 "both thread-local and not" 'int x; extern _Thread_local int x;'
 tlsno x64 "both thread-local and not" '_Thread_local int x; extern int x;'
@@ -1841,9 +1837,10 @@ vla='int m(int n){ int a[n]; a[n - 1] = 1; int (*p)[n] = &a; return (*p)[n - 1] 
 # __CHAR16_TYPE__ and __CHAR32_TYPE__ as gcc and clang lay them: the least unsigned types
 chty='_Static_assert(_Generic((__CHAR16_TYPE__) 0, __UINT_LEAST16_TYPE__: 1, default: 0) && _Generic((__CHAR32_TYPE__) 0, __UINT_LEAST32_TYPE__: 1, default: 0), "char types");\n'
 for t in x64 i386 i386m16 a64 rv64 rv32 t32 t32sp t16 t32a mips xtensa wasm avr; do
-  for mac in __STDC_NO_THREADS__ __STDC_UTF_16__ __STDC_UTF_32__; do
+  for mac in __STDC_UTF_16__ __STDC_UTF_32__; do
     c11feat "$t" "$mac" 1
   done
+  case $t in x64|a64|i386|rv64|rv32|t32a|mips) c11feat "$t" __STDC_NO_THREADS__ 0 ;; *) c11feat "$t" __STDC_NO_THREADS__ 1 ;; esac
   featby "$t" __STDC_NO_COMPLEX__ "$cx"
   featby "$t" __STDC_NO_VLA__ "$vla"
   featby "$t" __STDC_NO_ATOMICS__ "$atm"
