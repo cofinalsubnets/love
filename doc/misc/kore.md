@@ -310,8 +310,10 @@ Four pieces are worth knowing before reading it:
   readily as for `()`. awk leans on the difference every line, so the empty question is asked by
   identity (`aw-nil?` is `(id? v ())`) and never by truth. Getting this wrong prints `0` as `""`.
 
+A write to ENVIRON reaches the commands awk runs and, as TZ, the clock; a number written there is handed
+on as its text, where gawk hands on nothing.
 Out of dialect, deliberately — each a rung, not an oversight: **RS** other than newline;
-gawk's `|&`, and an ENVIRON written to reaching the commands awk runs; printf's `*` width and `#` flag.
+gawk's `|&`; printf's `*` width and `#` flag.
 
 ## find (src/apps/kore/find.l)
 
@@ -467,7 +469,8 @@ rather than as an error.
 `date` prints in the zone TZ names, else /etc/localtime: a TZif file, or a posix rule; `-u`, an
 empty TZ or nothing readable is UTC. The format is strftime's in the C locale, with GNU's flags
 `-` `_` `0` `^` `#` and a width. `%N` is a file's nanoseconds under `-r`; of the clock love reads the millisecond, and
-the last six figures are 0. `-d` reads its date in that zone too, as `touch -d` does,
+the last six figures are 0. `-d` takes a fraction of a second (`@1.5`, `10:20:30.25`, `1.5 seconds ago`) to nine
+figures, `touch -d` keeping the millisecond. `-d` reads its date in that zone too, as `touch -d` does,
 unless a zone is spelled (`Z`, `+0200`) or it is `@SECONDS`. Days and months move the wall clock,
 hours the moment; a time the clock skips is refused, and one it tells twice is the one glibc
 picks. One known difference: with a spelled zone and days to add, GNU's sum can shift where the

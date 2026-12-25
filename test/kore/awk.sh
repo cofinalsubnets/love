@@ -121,6 +121,12 @@ done
 # ENVIRON, and ARGV as the input is walked by it
 export KORE_AWK_E=007 KORE_AWK_F='a=b c'
 aw environ  'BEGIN{e = ENVIRON["KORE_AWK_E"]; print e, (e == 7), ENVIRON["KORE_AWK_F"], ("KORE_NONE" in ENVIRON), (length(ENVIRON) > 2)}'
+aw envout   'function f(a) {a["KORE_Q"] = "ref"}
+             BEGIN{ENVIRON["KORE_A"] = "x"; system("echo $KORE_A $KORE_AWK_E"); print "in" | "cat; echo $KORE_A"; close("cat; echo $KORE_A")
+             "echo $KORE_A" | getline v; print v; f(ENVIRON); system("echo $KORE_Q"); ENVIRON["KORE_B"]; system("echo ${KORE_B-unset}")
+             delete ENVIRON["KORE_AWK_E"]; ENVIRON["a=b"] = 1 ""; system("echo ${KORE_AWK_E-gone}; env | grep -c ^a=b")}'
+aw envtz    'BEGIN{ENVIRON["TZ"] = "XYZ-3"; print strftime("%Z %H", 0), mktime("1970 1 1 3 0 0"); ENVIRON["TZ"] = "UTC0"; print strftime("%Z %H", 0)}'
+aw envnone  'BEGIN{delete ENVIRON; system("/usr/bin/env | /usr/bin/grep -c KORE")}'
 aw argv     'BEGIN{for (i = 1; i < ARGC; i++) print i, ARGV[i], (ARGV[i] == 7); print ARGC}' a b=1 007
 aw argvadd  'BEGIN{ARGV[1] = ""; ARGV[ARGC++] = "'"$awkin"'"; ARGV[ARGC++] = "v=3"} {print FILENAME, FNR, $1} END{print v}' /nonexistent
 aw argvdel  'BEGIN{delete ARGV[1]; ARGC = 5; ARGV[4] = "'"$awkin"'"} {print $1, ARGC}' /nonexistent
@@ -151,4 +157,4 @@ ac '[ 日本][é  ][ é][語]' '日本語' 'sprintf("[%3.2s][%-3s][%3c][%c]", $0
 ac '2 -é-' 'éa' 'gsub(/a*/, "-") " " $0'
 ac '3 XaXcX' 'abc' 'gsub(/b*/, "X") " " $0'
 ac "3 $(printf '\377')" "$(printf 'a\377b')" 'length($0), substr($0, 2, 1)'
-echo "kore: awk (96 checks byte-identical to gawk, the exit code, -f, the refusal) ok"
+echo "kore: awk (99 checks byte-identical to gawk, the exit code, -f, the refusal) ok"

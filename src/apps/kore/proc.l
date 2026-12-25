@@ -124,8 +124,8 @@
                  (say o (snip fmt k (min n (j + 1))), go (j + 1)))))
        (urpad0 w s) (#s < w ? (urpad0 w (s + "0")) s)
        (go 0))
-   (udt-when w zf)                     ; -d's date, through u.l's udate
-    (udate w (clock 0) zf @ v (charm? v ? v (udie 1 ("date: invalid date '" + w + "'"))))
+   (udt-when w zf)                     ; -d's date in nanoseconds, through u.l's udaten
+    (udaten w (clock 0) zf @ v (v = () ? (udie 1 ("date: invalid date '" + w + "'")) v))
    (date-main as)
     (: u {'u 0}
        (fl a when fmt)
@@ -136,7 +136,7 @@
            (2 < #<a && snip <a 0 2 = "-d") (fl >a (udt-when (snip <a 2 #<a)) fmt)
            (<a = "-r") (two? >a ?
                         (stat <>a @ st
-                         (two? st ? (pin u 'ns (st 3), fl >>a <>st fmt)
+                         (two? st ? (fl >>a (_ \ st 3) fmt)
                           (udie 1 ("date: cannot stat '" + <>a + "'"))))
                         (udie 1 "date: -r wants a file"))
            ((0 < tally <a) && (<a 0 = 43)) (fl >a when (snip <a 1 #<a))
@@ -144,10 +144,10 @@
        p (fl as () ())
        fmt (string? <>p ? <>p "%a %b %e %H:%M:%S %Z %Y")
        zone (u 'u ? tz-utc (tz-zone 0))
-       w <p ms (? (w = ()) (clock 0) (charm? w) w (w zone))    ; -d waits for its zone, -u may follow it
-       ; the clock is the millisecond's, a file's the nanosecond's
-       ns ((charm? w && u 'ns ? (u 'ns) (ms * 1000000)) @ v (v % 1000000000 @ r (r < 0 ? (r + 1000000000) r)))
-       s ((ms - ns // 1000000) // 1000)
+       ; nanoseconds: the clock's whole milliseconds, else what -d or -r waits to say, since a
+       ; -u may follow it
+       w <p at (w = () ? (clock 0 * 1000000) (w zone))
+       ns (umod at 1000000000) s ((at - ns) // 1000000000)
        (say out (udatez (udt-nano fmt ns) (s * 1000) (zone s)), put out 10, flush out, 0))
 
    ; -- cal: a month, laid out on 'cal's rows. `cal` alone is this month, `cal M Y` a

@@ -1266,7 +1266,7 @@
                           (pin E 'seed v, rng-set v, old)))
           "tolower" (E \ aw-down (s0 E))
           "toupper" (E \ aw-up (s0 E))
-          "system" (E \ ((aw-flushall E,
+          "system" (E \ ((aw-flushall E, aw-env E,
                           spawn ["/bin/sh" "-c" (s0 E)]) @ p
                          (nom? p ? 127 (wait p))))
           "close" (E \ (aw-held E (s0 E) '(">" "|" "<" "|<") @ k (k ? (aw-shut E k) -1)))
@@ -1383,10 +1383,23 @@
    ; -- redirections ----------------------------------------------------------
    ; a door is [port pid reader], kept in 'ports under its kind and name: > a file written,
    ; | a command's input, < a file read, |< a command's output
-   (aw-zone E) (E 'zone @ z (z ? z (tz-zone 0 @ z2 (pin E 'zone z2, z2))))
+   ; the zone, found again when ENVIRON's TZ has been written
+   (aw-zone E)
+    (: tz (aw-envof E (peep (aw-g E) "ENVIRON" {}) "TZ")
+       (E 'zone @ (([t] . z) && t = tz) z
+        (: _ (aw-env E) z (tz-zone 0) (pin E 'zone ([tz] . z), z))))
+   ; an ENVIRON slot's text, () for none: a deleted one, or one only looked at
+   (aw-envof E a k) (peep a k 'nope @ v (v == 'nope || v = () ? () (aw-sv E v)))
+   ; the environment a command is handed is ENVIRON's, laid before each is run. a name that is
+   ; empty or holds a = is none
+   (aw-env E)
+    (: a (peep (aw-g E) "ENVIRON" {}) seen {}
+       _ (each (environ 0)
+            (w \ w @ (k + "=" + v) (aw-envof E a k @ x (pin seen k 1, x = v ? 0 (setenv k x))) 0))
+       (each (keys a) (k \ (aw-envof E a k @ x (x = () || seen k || !#k || 0 <= subidx k 61 0 ? 0 (setenv k x))))))
    (aw-flushall E)
     (flush out, flush err, each (E 'order) (k \ (E 'ports k @ d (d 2 ? 0 (flush <d)))))
-   (aw-sh nm i o cl) (spawnio ["/bin/sh" "-c" nm] i o -1 cl -1 0)
+   (aw-sh E nm i o cl) (aw-env E, spawnio ["/bin/sh" "-c" nm] i o -1 cl -1 0)
    ; -> a door, or () where there is nothing to read
    (aw-open E how nm)
     (how @ "<" (nm @ ("-" || "/dev/stdin") [in () (urd in)]
@@ -1395,7 +1408,7 @@
             (: _ (aw-flushall E) pp (pipe 0)
                _ (nom? pp && aw-err ("cannot open a pipe to " + nm))
                rd? (how = "|<")
-               p (rd? ? (aw-sh nm -1 >pp [<pp]) (aw-sh nm <pp -1 [>pp]))
+               p (rd? ? (aw-sh E nm -1 >pp [<pp]) (aw-sh E nm <pp -1 [>pp]))
                _ (close (rd? ? >pp <pp))
                _ (nom? p && aw-err ("cannot run " + nm))
                q (fdopen (rd? ? <pp >pp))
