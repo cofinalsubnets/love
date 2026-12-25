@@ -661,7 +661,7 @@ case $tgt in i386|rv64|rv32|t32a|mips)
     done
     # -fpic's reach through the loader, by either compiler, made direct in a static program
     case $tgt in rv64|t32a)
-      ${tcc%%-fno-pie*} ${tcc##*local-exec} -fPIC -fno-asynchronous-unwind-tables -fno-unwind-tables -o "$d/tls.so.o" test/cc/tls/so.c 2> "$d/tls.log" || { cat "$d/tls.log" >&2; fail "tls: ${tcc%% *} -fPIC could not build so.c"; }
+      ${tcc%%-fno-pie*} ${tcc##*local-exec} -fPIC -o "$d/tls.so.o" test/cc/tls/so.c 2> "$d/tls.log" || { cat "$d/tls.log" >&2; fail "tls: ${tcc%% *} -fPIC could not build so.c"; }
       tlsrun gd1 -O0 -fPIC test/cc/tls/so.c test/cc/tls/somain.c > "$d/tls.gd1.out"
       tlsrun gd2 -O2 -fPIC test/cc/tls/so.c test/cc/tls/somain.c > "$d/tls.gd2.out"
       tlsrun gd3 -O2 "$d/tls.so.o" test/cc/tls/somain.c > "$d/tls.gd3.out"

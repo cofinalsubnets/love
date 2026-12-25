@@ -2518,7 +2518,6 @@ ltls() {
     ltgo "$lx.d1" "a -dynamic-linker program at -O$o"
   done
   for lm in "" $lu; do
-    case $lf in *rv64*) lm="$lm -fno-asynchronous-unwind-tables -fno-unwind-tables" ;; esac
     $lc -O2 -fPIC $lm -c -o "$lx.o" test/cc/tls/so.c || fail "tls: $ln, gcc $lm"
     ltmoon -shared -o "$lx.so" "$lx.o"; ltlib "gcc's object ($lm) by our link"
     ltmoon -o "$lx.s2" "$lx.o" test/cc/tls/somain.c; ltgo "$lx.s2" "gcc's object ($lm) in a static program"

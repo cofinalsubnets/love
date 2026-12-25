@@ -45,7 +45,7 @@ What stands between here and freestanding C11:
 | `_Atomic` on a complex type, a vector, a `_BitInt` or past a word | `_Atomic on a complex type is not carried out`, `x64: no 16-byte _Atomic object`. An atomic struct as a parameter or a return refuses: clang passes it in memory, gcc as the plain struct. A member of an atomic struct refuses too (clang's error, gcc's warning). A read-modify-write the target has none of refuses by its builtin's name (`mips: no __atomic_fetch_add of a 1-byte object`) |
 | a thread-local laid for a program, in a shared object | `mooncc -c x.c`, then `-shared x.o`: `the thread-local 'v' is reached as a program's own: compile it with -fpic`. A `-dynamic-linker` program reaches its own through the loader too, which is right and slower than need be |
 | another compiler's initial-exec thread-local on arm, linked static | `link-reloc 107` (R_ARM_TLS_IE32): its got word has no place there |
-| gcc's rv64 objects with unwind tables | `link-reloc 53`: `.eh_frame`'s SET6 and SUB6 are not laid. `-fno-asynchronous-unwind-tables -fno-unwind-tables` avoids it |
+| gcc's `-fPIC` rv64 objects that take a global's address | `link-reloc 20` (R_RISCV_GOT_HI20): our link lays no got for it |
 | `-S` for mips | `mooncc -t mips -S x.c` writes an empty file and exits 0 |
 | `-S` read back past x64 and a64 | `int g; int f(void) { return g; }` through `-S` and `-c` on i386, rv64, rv32 or hosted t32: `no (gas-directive ".reloc") in file-scope asm`; the relocations print as numbers there |
 | a VLA with an initializer | `int a[n] = {0};` — `parse error near ;`. C's own rule, not a gap |

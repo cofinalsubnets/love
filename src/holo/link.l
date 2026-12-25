@@ -204,6 +204,10 @@
             243 (ld-cls '((1 4 abs32) (2 8 abs) (57 4 pc32) (17 4 j21) (19 8 pcrel) (26 4 hi20) (27 4 lo12i) (28 4 lo12s)
                           (16 4 b13) (44 2 cb) (45 2 cj) (23 4 phi20) (24 4 plo12i) (25 4 plo12s)
                           (33 1 add) (34 2 add) (35 4 add) (36 8 add) (37 1 sub) (38 2 sub) (39 4 sub) (40 8 sub)
+                          ; an unwind table's: S+A laid whole, then less the SUB's
+                          (53 1 set6) (52 1 sub6) (54 1 set) (55 2 set) (56 4 set)
+                          ; dwarf's a - b in a uleb128, as wide as the field already is
+                          (60 1 setu) (61 1 subu)
                           (46 2 clui) (47 4 gpi) (48 4 gps)
                           (29 4 tphi20) (30 4 tplo12i) (31 4 tplo12s) (32 0 tpadd)))
             ; slot0 is the pc-relative field of whatever its opcode says: j, call0, l32r, a branch
@@ -253,6 +257,13 @@
           (elem k '(add sub)) (: w <r m (2 ** (8 * w)) o (foldl (\ a i (a + (bs i << 8 * i))) 0 ^w)
                                  v (((k == 'add ? (o + sa) (o - sa)) % m + m) % m)
                                  (map (i \ v >> 8 * i & 255) ^w))
+          (k == 'set) (: v (ld-u64 sa) (map (i \ v >> 8 * i & 255) ^<r))
+          ; ..and in a byte's low six bits, its top two the opcode's
+          (elem k '(set6 sub6)) (: b (bs 0) [(b & 192 | ((k == 'set6 ? sa (b - sa)) & 63))])
+          ; the SET keeps the field; the SUB comes with a - b whole, laid at the field's width
+          (k == 'setu) bs
+          (k == 'subu) (: v (s64 (ld-u64 sa)) n #bs
+                          (0 <= v && v < 2 ** (7 * n) ? (map (i \ v >> 7 * i & 127 | (i < n - 1 ? 128 0)) ^n)))
           ; riscv relaxation's: a c.lui's six bits of S+A's high part, and a lo12 based on x0,
           ; S+A within an imm12 (this link lays no gp)
           (k == 'clui) (: v (s64 (ld-u64 (sa + 2048)) >> 12) w (bs 0 | (bs 1 << 8))
@@ -271,6 +282,8 @@
           (k == 'p31) (: v (s64 (ld-u64 (sa - p)))
                          (-1073741824 <= v && v < 1073741824 ? (le32 ((bs 3 & 128) << 24 | v & 2147483647))))
           (refix-with be k bs sa p <r)))
+   ; a uleb128's bytes
+   (ld-ulen s o) (s o < 128 ? 1 (1 + ld-ulen s (o + 1)))
    ; a REL field: S+A whole, or less P, or the backend's
    (ld386 s off sv kind site tp)
     (: r (ld-rk 3 kind) w <r k (r 1)
@@ -994,8 +1007,8 @@
        (go pos es acc)
         (atom? es ? (rev (snip s pos (off0 + sz) . acc))
            (: e <es ro <e kind (e 1) ad (e 3)
-              ; riscv's SUB rides the ADD just laid at its offset, reading the field it wrote
-              sub? (rv && 37 <= kind && kind <= 40 && pos - off0 = ro + <(ld-rk 243 kind) && two? acc && two? <acc)
+              ; riscv's SUB rides the ADD or SET just laid at its offset, reading the field it wrote
+              sub? (rv && (37 <= kind && kind <= 40 || elem kind '(52 61)) && pos - off0 = ro + (kind = 61 ? (ld-ulen s (off0 + ro)) <(ld-rk 243 kind)) && two? acc && two? <acc)
               _ (sub? || pos - off0 <= ro ? 0 (scare 'link-unsorted (peep ob 'id 0)))
               sy (peep (peep ob 'syms 0) (e 2) ())
               ; a -shared import's dynsym index, () for anything this link defines
@@ -1057,7 +1070,7 @@
                           0)
                     sa (ld-u64 (sv + ad - mk))
                     _ (kind = 256 && mk != 0 && !(-32768 <= s64 sa <= 32767) ? (scare 'link-mips-gp16 <sy))
-                    row (ld-rk (peep ob 'mach 0) kind) w <row k (row 1)
+                    row (ld-rk (peep ob 'mach 0) kind) k (row 1) w (elem k '(setu subu) ? (ld-ulen s (off0 + ro)) <row)
                     abs64? (k == 'abs)
                     abs32? (elem k '(abs32 u32 s32 u16 u8))
                     _ (ld-tlsok k tp sy glo)
@@ -1096,10 +1109,13 @@
                     ; the tombstone: every bit of the field, but -2 where -1 selects a base
                     tv ((w = 8 ? (ld-u64 -1) 4294967295) - (elem <se [".debug_ranges" ".debug_loc"] ? 1 0))
                     ; a pcrel lo reads its auipc's value: the target that lays it there
-                    sg (? (gone && string? <se) tv gk (ld-u64 (gs + ad))
+                    tg (? (gone && string? <se) tv gk (ld-u64 (gs + ad))
                           (rv && (kind = 24 || kind = 25))
                            (peep his sv () @ h (charm? h ? (h + base + ro - 4) (scare 'link-pcrel-lo <sy)))
                           sa)
+                    ; a uleb128's SUB takes the SET's S+A, kept by its place
+                    sg (k == 'subu ? (peep his (base + ro) () @ h (charm? h ? (h - tg) (scare 'link-unsorted (peep ob 'id 0)))) tg)
+                    _ (k == 'setu ? (pin his (base + ro) tg) 0)
                     _ (rv && kind = 23 ? (pin his (base + ro) (s64 (ld-u64 (sa - (base + ro))))) 0)
                     ; -pie: record each abs64 site for the startup relocator to add the base.
                     ; -shared: record (site import value) for the loader, an import's addend or
