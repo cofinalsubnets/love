@@ -1016,7 +1016,7 @@ moonrun -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "a transparent union wants"
 printf 'struct t { char c[3]; };\nvoid f(struct t *p, struct t *r) { __atomic_load(p, r, 5); }\n' > "$ho/.attr.c"
 moonrun -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "__atomic_load is not carried out" || fail "a generic __atomic_load of 3 bytes was taken"
 printf 'int f(char *p) { return __atomic_fetch_add(p, 1, 5); }\n' > "$ho/.attr.c"
-moonrun -t rv64 -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "rv64: no __atomic_fetch_add of a 1-byte object" || fail "a byte atomic add was laid on rv64"
+moonrun -t mips -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "mips: no __atomic_fetch_add of a 1-byte object" || fail "a byte atomic add was laid on mips"
 printf 'int f(int *p) { return __sync_fetch_and_add(p, 1); }\n' > "$ho/.attr.c"
 moonrun -t t16 -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "t16: no __sync_fetch_and_add of a 4-byte object" || fail "an atomic add was laid on t16"
 # a later declarator's parameters are read as the first's: an unknown type or a bare name list refuses
@@ -1033,6 +1033,22 @@ printf 'int b(foo), c;\n' > "$ho/.attr.c"
 moonrun -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "parameter names without types in a declaration of 'b'" || fail "a first declarator took a bare name list"
 printf 'int f(a, b) int a; char *b; { return a + *b; }\nint g(a) { return a; }\n' > "$ho/.attr.c"
 moonrun -c -o /dev/null "$ho/.attr.c" > /dev/null 2>&1 || fail "a K&R definition was refused"
+# an _Atomic it cannot access whole refuses by name
+for row in 'x64|struct p { char c[9]; }; _Atomic struct p x;|x64: no 16-byte _Atomic object' \
+           'x64|struct p { long a, b; }; _Atomic struct p x;|x64: no 16-byte _Atomic object' \
+           't32|struct p { char c[5]; }; _Atomic struct p x;|t32: no 8-byte _Atomic object' \
+           'x64|struct p { int a; }; int f(_Atomic struct p x);|an _Atomic struct or union as a parameter or a return is not carried out' \
+           'x64|struct p { int a; }; _Atomic struct p f(void);|an _Atomic struct or union as a parameter or a return is not carried out' \
+           'x64|struct p { int a; }; _Atomic struct p (*f)(void);|an _Atomic struct or union as a parameter or a return is not carried out' \
+           'x64|struct p; _Atomic struct p *x;|_Atomic on an incomplete struct or union' \
+           'x64|_Atomic float _Complex x;|_Atomic on a complex type is not carried out' \
+           'x64|struct p { int a; }; _Atomic struct p x; void f(void) { x.a = 1; }|a member of an _Atomic struct or union is not reached alone' \
+           'x64|struct p { int a; }; int f(_Atomic struct p *x) { return x->a; }|a member of an _Atomic struct or union is not reached alone' \
+           'x64|_Atomic(int[3]) x;|_Atomic on an array' 'x64|_Atomic __int128 x;|x64: no 16-byte _Atomic object' \
+           't32|_Atomic long long x;|t32: no 8-byte _Atomic object'; do
+  why=${row##*|}; src=${row#*|}; printf '%s\n' "${src%|*}" > "$ho/.attr.c"
+  moonrun -t "${row%%|*}" -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -qF "$why" || fail "not refused with '$why'"
+done
 # a mode it cannot lay, or cannot place, refuses
 printf 'typedef float tf __attribute__((mode(TF)));\n' > "$ho/.attr.c"
 moonrun -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "mode(TF))) is not carried out" || fail "mode(TF) was taken"
@@ -1763,15 +1779,17 @@ featby() {                         # TGT MACRO SRC: the absence is claimed exact
   if moonrun -c -t "$1" -o /dev/null "$ho/.feat.c" > /dev/null 2>&1; then c11feat "$1" "$2" 0; else c11feat "$1" "$2" 1; fi
 }
 cx='double _Complex m(double _Complex a, double _Complex b){ return a * b + a / b; }\n'
+atm='#include <stdatomic.h>\n_Atomic char c; atomic_short s; _Atomic(long) l;\nlong m(void){ c++; s *= 2; atomic_fetch_add(&l, 1); return l += c + s; }\n'
 vla='int m(int n){ int a[n]; a[n - 1] = 1; int (*p)[n] = &a; return (*p)[n - 1] + sizeof a; }\n'
 # __CHAR16_TYPE__ and __CHAR32_TYPE__ as gcc and clang lay them: the least unsigned types
 chty='_Static_assert(_Generic((__CHAR16_TYPE__) 0, __UINT_LEAST16_TYPE__: 1, default: 0) && _Generic((__CHAR32_TYPE__) 0, __UINT_LEAST32_TYPE__: 1, default: 0), "char types");\n'
 for t in x64 i386 i386m16 a64 rv64 rv32 t32 t32sp t16 t32a mips xtensa wasm avr; do
-  for mac in __STDC_NO_ATOMICS__ __STDC_NO_THREADS__ __STDC_UTF_16__ __STDC_UTF_32__; do
+  for mac in __STDC_NO_THREADS__ __STDC_UTF_16__ __STDC_UTF_32__; do
     c11feat "$t" "$mac" 1
   done
   featby "$t" __STDC_NO_COMPLEX__ "$cx"
   featby "$t" __STDC_NO_VLA__ "$vla"
+  featby "$t" __STDC_NO_ATOMICS__ "$atm"
   cok "$t" "$chty" "$t: __CHAR16_TYPE__ or __CHAR32_TYPE__ is not its least unsigned type"
 done
 cok x64 '#include <uchar.h>\n_Static_assert(_Generic((char16_t) 0, __CHAR16_TYPE__: 1, default: 0) && _Generic((char32_t) 0, __CHAR32_TYPE__: 1, default: 0), "uchar");\n' "uchar.h's char16_t and char32_t are not the predefines"

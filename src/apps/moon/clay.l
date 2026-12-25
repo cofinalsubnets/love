@@ -43,8 +43,8 @@
       (clit 2 3) (land 2 2) (lor 2 2) (vastart 1 2) (vaarg 2 2) (vaend 1 1)
       ; ('sexpr items value ty): gcc's ({ .. })
       (sexpr 3 3)
-      ; type forms. ('varr elt dim [idx]): idx is gen's VLA slot, unshown; ('struct tag [align])
-      (ptr 1 3) (arr 2 2) (varr 2 3) (struct 1 2) (named 1 1) (const 1 1) (volatile 1 1) (restrict 1 1))
+      ; type forms. ('varr elt dim [idx]): idx is gen's VLA slot, unshown; ('struct tag [align [size]])
+      (ptr 1 3) (arr 2 2) (varr 2 3) (struct 1 3) (named 1 1) (const 1 1) (volatile 1 1) (restrict 1 1))
 
    ; --- clay-ok?: 1 or a gripe naming the first offender. a shape check, not a type check
    (clay-ok? c)

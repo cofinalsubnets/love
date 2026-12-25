@@ -1,6 +1,6 @@
 /* __atomic and __sync builtins: loads, stores, fences, every rmw in both spellings, exchange, cas
  * writing expected back, test_and_set/clear; widths per __GCC_HAVE_SYNC_COMPARE_AND_SWAP_N, negative
- * and high-bit operands. one thread. exit-code only. */
+ * and high-bit operands, a narrow one's neighbours at every offset. one thread. exit-code only. */
 static int bad;
 #define CHECK(b, c) (bad |= !(c) << (b))
 #define SEQ __ATOMIC_SEQ_CST
@@ -69,6 +69,19 @@ int main(void)
 		__atomic_clear(&flag, SEQ);
 		CHECK(6, flag == 0);
 		CHECK(6, __sync_val_compare_and_swap(&cc, (char)0xff, 1) == (char)0xff && cc == 1);
+		CHECK(6, __sync_val_compare_and_swap(&sc, -3, -9) == -3 && sc == -9);
+		for (int k = 0; k < 8; k++) {
+			unsigned char a[8] = {255, 255, 255, 255, 255, 255, 255, 255};
+			int o = 1;
+
+			CHECK(6, __atomic_fetch_add(a + k, 2, SEQ) == 255 && a[k] == 1);
+			CHECK(6, __atomic_sub_fetch(a + k, 3, SEQ) == 254);
+			CHECK(6, __atomic_nand_fetch(a + k, 0x0f, SEQ) == 0xf1);
+			CHECK(6, __atomic_exchange_n(a + k, 0, SEQ) == 0xf1);
+			CHECK(6, __sync_bool_compare_and_swap(a + k, 0, 77) && !__sync_bool_compare_and_swap(a + k, 0, 78));
+			for (int j = 0; j < 8; j++) o &= a[j] == (j == k ? 77 : 255);
+			CHECK(6, o);
+		}
 	}
 #endif
 #if __GCC_HAVE_SYNC_COMPARE_AND_SWAP_2
@@ -80,6 +93,14 @@ int main(void)
 		CHECK(7, !__atomic_compare_exchange_n(&s, &se, 9, 0, SEQ, SEQ) && se == -4);
 		CHECK(7, __atomic_compare_exchange_n(&s, &se, 9, 0, SEQ, SEQ) && s == 9);
 		CHECK(7, __sync_nand_and_fetch(&us, 0xff) == (unsigned short)~0xff);
+		s = -7;
+		CHECK(7, __sync_val_compare_and_swap(&s, -7, -8) == -7 && s == -8);
+		for (int k = 0; k < 4; k++) {
+			short a[4] = {0, 0, 0, 0};
+
+			CHECK(7, __atomic_sub_fetch(a + k, 1, SEQ) == -1 && __atomic_exchange_n(a + k, 5, SEQ) == -1);
+			CHECK(7, a[0] + a[1] + a[2] + a[3] == 5 && a[k] == 5);
+		}
 	}
 #endif
 	return bad;

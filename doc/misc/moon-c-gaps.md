@@ -31,7 +31,10 @@ about the C library, not the compiler.
 What stands between here and freestanding C11:
 
 - **the diagnostic obligation** — the "accepted in silence" section below.
-- **`_Atomic`**: `parse error near _Atomic`, both spellings. `__STDC_NO_ATOMICS__` says so.
+- **`_Atomic` on the targets with no byte exchange** (t16, mips, xtensa, avr), where
+  `__STDC_NO_ATOMICS__` says so. Elsewhere it is carried out, the scalars
+  and the structs of up to a word. One of 3, 5, 6 or 7 bytes is laid at the next power of two, clang's
+  layout; gcc keeps its size.
 
 ---
 
@@ -39,7 +42,7 @@ What stands between here and freestanding C11:
 
 | construct | probe and message |
 |---|---|
-| `_Atomic` | `_Atomic int a;` — `parse error near _Atomic` |
+| `_Atomic` on a complex type, a vector, a `_BitInt` or past a word | `_Atomic on a complex type is not carried out`, `x64: no 16-byte _Atomic object`. An atomic struct as a parameter or a return refuses: clang passes it in memory, gcc as the plain struct. A member of an atomic struct refuses too (clang's error, gcc's warning). A read-modify-write the target has none of refuses by its builtin's name (`mips: no __atomic_fetch_add of a 1-byte object`) |
 | a VLA with an initializer | `int a[n] = {0};` — `parse error near ;`. C's own rule, not a gap |
 | `_Pragma("pack(..)")` | stays in the stream and refuses at parse; `#pragma pack` is read (below) |
 | `#include_next` | `invalid preprocessing directive #include_next` — refused rather than ignored, since ignoring it drops a header in silence |
@@ -96,8 +99,9 @@ target. Per target:
 | avr | — | — | 53 | ✓ |
 
 `__CHAR_UNSIGNED__` tracks the char mooncc lays (`(char)200 < 0` is 0 on a64 and rv64, 1 on x64);
-`-funsigned-char`/`-fsigned-char` override it. `__STDC_NO_ATOMICS__` and `__STDC_NO_THREADS__` are
-defined everywhere, `__STDC_UTF_16__`/`__STDC_UTF_32__` too. `__STDC_NO_COMPLEX__` is avr's alone,
+`-funsigned-char`/`-fsigned-char` override it. `__STDC_NO_THREADS__` is
+defined everywhere, `__STDC_UTF_16__`/`__STDC_UTF_32__` too, `__STDC_NO_ATOMICS__` where a byte has no
+atomic read-modify-write. `__STDC_NO_COMPLEX__` is avr's alone,
 where `_Complex` refuses, and `__STDC_NO_VLA__` is nowhere: test/gate/moon.sh holds each to what
 compiles.
 
@@ -193,8 +197,9 @@ Refusals beside the table:
 
 - **the `__sync` pair on t16**: `no __sync_lock_test_and_set of a 4-byte object` — v6-M has no
   LDREX/STREX.
-- **a 1- or 2-byte atomic read-modify-write on rv64, and every one on t16**: `no
-  __atomic_test_and_set of a 1-byte object`. lr/sc are word-wide; gcc calls libatomic there.
+- **a 1- or 2-byte atomic read-modify-write on mips, and every one on t16**: `no
+  __atomic_test_and_set of a 1-byte object`. ll/sc are word-wide; riscv, whose lr/sc are too, lays
+  a loop on the aligned word.
 - **`--emit-relocs` on plain t32** (its `la` is a MOVW/MOVT pair no loader can slide) and on a
   64-bit seat (which carries its own table under `-pie`): the driver refuses before the link.
   t16 and t32sp take it.
