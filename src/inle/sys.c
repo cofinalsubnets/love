@@ -788,7 +788,8 @@ static long k_proc_unkin(struct k_proc *q, long r) {
   if (q) q->ppid = 0, q->kern = 1, k_proc_end(q, 0), q->pid = 0;
   return r; }
 
-// w: the file, then argv -> the child's pid
+// w: the file, then argv -> the child's pid. a #! script runs by its reader, as exec runs one;
+// a file that is neither code nor a script is love's, woken on it
 static long k_proc_spawn(long pid, char const *w, long wn, char const *ev, long en,
                          int const *op, long on) {
   if (!w || wn < 1 || w[wn - 1] || (en && (!ev || ev[en - 1]))) return -EINVAL;
@@ -796,7 +797,14 @@ static long k_proc_spawn(long pid, char const *w, long wn, char const *ev, long 
   struct k_proc *q;
   long r = k_proc_kin(pid, &q);
   if (!r) r = k_proc_acts(q, op, on / 12);
-  if (!r) r = k_proc_go(q, w, w + fn, (uintptr_t) (wn - fn), ev, (uintptr_t) en);
+  char const *path = w;
+  char *v = (char*) w + fn;                          // argv, a script's reader's once it has one
+  uintptr_t vn = (uintptr_t) (wn - fn);
+  long s = r ? 0 : k_proc_script(q, &path, &v, &vn);
+  if (s && s != -ENOEXEC) r = s;
+  if (!r) r = s ? k_proc_go(q, w, w + fn, (uintptr_t) (wn - fn), ev, (uintptr_t) en)
+                : k_proc_go(q, path, v, vn, ev, (uintptr_t) en);
+  if (v != w + fn) k_drop(v);
   return r ? k_proc_unkin(q, r) : k_pid_next++; }
 
 // execve: p becomes path's program on av and ev, its close-on-exec fds shut. the seat lays
