@@ -1047,7 +1047,7 @@ $(k_espd)/EFI/BOOT/$(k_efiname) $(k_espd)/love.elf:
 $(k_espd)/love.cmd: Makefile
 	@echo '$(t_sh)	'$@
 	@mkdir -p $(dir $@)
-	@echo 'src/inle/uefi/native.l test/kernel/all.l' > $@
+	@echo '-l src/inle/uefi/native.l -l test/kernel/all.l' > $@
 # test_uefi_stay's ESP: the kernel stays the firmware's guest, love.cmd runs
 # test/kernel/stay.l, and boot.l names efihello.efi for the menu to start
 k_stayd = $(ko)/esp-stay-$a
@@ -1071,7 +1071,7 @@ $(k_stayd)/EFI/BOOT/$(k_efiname) $(k_stayd)/love.elf $(k_stayd)/boot.l $(k_stayd
 $(k_stayd)/love.cmd: Makefile
 	@echo '$(t_sh)	'$@
 	@mkdir -p $(dir $@)
-	@echo 'test/kernel/stay.l' > $@
+	@echo '-l test/kernel/stay.l' > $@
 uefi: $(ko)/esp-$a/EFI/BOOT/$(k_efiname) $(ko)/esp-$a/love.elf
 	@echo "uefi: $(ko)/esp-$a is an ESP -- copy it to a FAT32 partition, or"
 	@echo "      qemu-system-$(uname_$a) -drive format=raw,file=fat:rw:$(ko)/esp-$a ..."
@@ -1333,7 +1333,7 @@ $(ko)/wasm/love.image: $(ko)/love.wasm $(ho)/.dist-cat.l src/inle/wasm/cpu.mjs s
                        src/inle/wasm/proc.mjs src/inle/wasm/procbox.mjs src/inle/wasm/gl.mjs
 	@echo 'BAKE	'$@
 	@rm -rf $(ko)/wasm/bake && mkdir -p $(ko)/wasm/bake && cp $(ho)/.dist-cat.l $(ko)/wasm/bake/cat.l
-	@INLE_RAM=1024 $(NODE) src/inle/wasm/inle.mjs --host $(ko)/wasm/bake $(ko)/love.wasm proc bake -l /mnt/host/cat.l /mnt/host/love.image \
+	@INLE_RAM=1024 $(NODE) src/inle/wasm/inle.mjs --host $(ko)/wasm/bake $(ko)/love.wasm bake -l /mnt/host/cat.l /mnt/host/love.image \
 	   < /dev/null > $(ko)/wasm/bake.log 2>&1 && test -s $(ko)/wasm/bake/love.image \
 	   || { cat $(ko)/wasm/bake.log; exit 1; }
 	@mv $(ko)/wasm/bake/love.image $@ && rm -rf $(ko)/wasm/bake

@@ -23,7 +23,7 @@ cpu.on('message', (m) => {
   else if (m.hold !== undefined) holds.push(m.hold);
   else if (m.fault) said += '\nfault: ' + m.fault; });
 const img = readFileSync(image);
-cpu.postMessage({ wasm: readFileSync(wasm), ring, ram: 256, cmd: 'test/kernel/wingrab.l',
+cpu.postMessage({ wasm: readFileSync(wasm), ring, ram: 256, cmd: '-l test/kernel/wingrab.l',
                   fb: { w: 640, h: 400, scale: 1 }, image: img.buffer.slice(img.byteOffset, img.byteOffset + img.length) });
 
 const until = async (f, ms) => { for (let t = 0; t < ms && !f(); t += 50) await nap(50); return f(); };

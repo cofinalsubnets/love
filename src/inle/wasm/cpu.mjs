@@ -455,8 +455,17 @@ const sys1 = (n, a, b, c, d, e, f) => {
 // is answered by src/inle/sys.c's k_proc_call, its window carried into kernel memory and
 // back. a call that must wait answers K_RESTART and stays asked, to be tried at the next
 // serve; a ppoll whose deadline has passed is asked once more, not to wait
-const procs = new Map(), K_RESTART = -512n;
-let kwin = 0n;
+// a handler due as a call ends rides back with its answer (args [1..4]: the signal, the handler,
+// the mask to put back, its flags; [8] 1); a wait it breaks off answers EINTR, or K_AGAIN under
+// SA_RESTART, which proc.mjs asks again once the handler is done
+const procs = new Map(), K_RESTART = -512n, K_AGAIN = -513n, SA_RESTART = 0x10000000n;
+let kwin = 0n, kws = 0n;
+const wsig = (pid) => {
+  if (!kws) kws = BigInt(call(ex.kmallocw, 3n));
+  const s = BigInt(call(ex.k_proc_wsig, BigInt(pid), kws));
+  if (!s) return null;
+  const o = new BigUint64Array(memory.buffer, Number(kws), 3);
+  return [s, o[0], o[1], o[2]]; };
 const serve = () => {
   for (let moved = true; moved;) {
     moved = false;
@@ -467,9 +476,15 @@ const serve = () => {
       u8().set(b.win.subarray(0, used), Number(kwin));
       for (let i = 1; i < 7; i++) v.push((mask >> (i - 1)) & 1 ? kwin + b.args[i] : b.args[i]);
       if (n === 271n && b.args[8] && Date.now() >= Number(b.args[8])) v[2] = 0n;
-      const r = BigInt(call(ex.k_proc_call, BigInt(pid), n, ...v));
-      if (r === K_RESTART) continue;
+      let r = BigInt(call(ex.k_proc_call, BigInt(pid), n, ...v)), sg = null;
+      const ends = n === 231n || n === 60n;
+      if (r === K_RESTART) {
+        if (ends || !(sg = wsig(pid))) continue;
+        r = sg[3] & SA_RESTART ? K_AGAIN : -4n; }
       b.win.set(u8().subarray(Number(kwin), Number(kwin) + used), 0);
+      if (!sg && !ends) sg = wsig(pid);
+      b.args[8] = sg ? 1n : 0n;
+      if (sg) b.args[1] = sg[0], b.args[2] = BigInt.asIntN(64, sg[1]), b.args[3] = BigInt.asIntN(64, sg[2]), b.args[4] = BigInt.asIntN(64, sg[3]);
       b.args[7] = r;
       Atomics.store(b.st, 0, 2), Atomics.notify(b.st, 0);
       if (n === 231n || n === 60n) procs.delete(pid);

@@ -1229,11 +1229,13 @@ test_kverb: host
 
 test_kboot: host $(S)/tools/kboot.l
 	@$(MAKE) -s $(k_elf)
-	@echo TEST $(k_elf) "(the kore cat off cmdline; 4 boots, ceiling 420s each)"
+	@echo TEST $(k_elf) "(the kore cat off cmdline, a process; -e in the kernel; 6 boots, ceiling 420s each)"
 	@$m $(S)/tools/kboot.l $(k_elf) "ls /love/src/apps/kore" "kore.l"
 	@$m $(S)/tools/kboot.l $(k_elf) "wc /love/src/apps/json.l" "/love/src/apps/json.l" $$(wc -c < $(S)/apps/json.l)
 	@$m $(S)/tools/kboot.l $(k_elf) "sh -c \"cd /love/src/apps/kore; pwd\"" "/love/src/apps/kore"
 	@$m $(S)/tools/kboot.l $(k_elf) "sh -c \"ls /love/src/apps/kore | wc -l\"" $$(ls $(S)/apps/kore | wc -l)
+	@$m $(S)/tools/kboot.l $(k_elf) "sh -c 'echo pid \$$\$$'" "pid 2"
+	@$m $(S)/tools/kboot.l $(k_elf) "-e \"(6 * 7)\"" "42"
 
 # the vmx laws boot on a bee host with cap vt-x (kvm, -cpu host); test_extra only
 test_kernel_vmx: host $(S)/tools/ktest.l
@@ -1241,7 +1243,7 @@ test_kernel_vmx: host $(S)/tools/ktest.l
 	   sh test/gate/skip.sh gate-skip "test_kernel_vmx: skipped (no host with vt-x answers, a VT-x box to boot on)"; exit $$?; fi; \
 	 $(MAKE) -s $(k_elf) && \
 	 echo TEST $(k_elf) "(the vmx lane: kvm and -cpu host on a vt-x host)" && \
-	 KTEST_CAP=vt-x KTEST_CORPUS=test/kernel/vmx-lane.l \
+	 KTEST_CAP=vt-x KTEST_CORPUS="-l test/kernel/vmx-lane.l" \
 	   $m $(S)/tools/ktest.l $(k_elf) - $a "vmx: guest ran, cpuid exited"
 
 # a mooncc-built C program at /proc/initrd run in ring 3, then love itself as processes
@@ -1249,7 +1251,7 @@ test_kernel_uproc: host $(S)/tools/ktest.l
 	@$(MAKE) -s $(k_elf)
 	@mkdir -p $(ko)/uproc && $(ho)/love mooncc test/kernel/c/hello.c -o $(ko)/uproc/hello
 	@echo TEST $(k_elf) "(C programs and love as x64 processes: ring 3, address spaces of their own)"
-	@KTEST_CORPUS=test/kernel/uproc-lane.l KTEST_INITRD=$(ko)/uproc/hello \
+	@KTEST_CORPUS="-l test/kernel/uproc-lane.l" KTEST_INITRD=$(ko)/uproc/hello \
 	   $m $(S)/tools/ktest.l $(k_elf) - $a "uproc: ok"
 
 # image=none: no image woke or served, so the kernel stands on the egg and the tree, and its
@@ -1258,7 +1260,7 @@ test_kernel_uproc: host $(S)/tools/ktest.l
 test_kernel_egg: host $(S)/tools/ktest.l
 	@$(MAKE) -s $(k_elf)
 	@echo TEST $(k_elf) "(the egg lane: no image, a book from the egg and the tree, then a bake)"
-	@KTEST_CORPUS="image=none test/kernel/egg-lane.l" KTEST_CEIL=1800 KTEST_MEM=3072M \
+	@KTEST_CORPUS="image=none -l test/kernel/egg-lane.l" KTEST_CEIL=1800 KTEST_MEM=3072M \
 	   $m $(S)/tools/ktest.l $(k_elf) - $a
 
 # an empty boot line is a pier on the console: keys by qemu's monitor, lush, exit, reset
@@ -1355,7 +1357,7 @@ test_kernel_uproc_a64: host $(S)/tools/ktest.l
 	@$(MAKE) -s a=a64 $(ko)/love-a64.elf
 	@mkdir -p $(ko)/uproc-a64 && $(ho)/love mooncc -rt out/rt -t a64 test/kernel/c/hello.c -o $(ko)/uproc-a64/hello
 	@echo TEST $(ko)/love-a64.elf "(C programs and love as a64 processes: EL0, address spaces of their own)"
-	@KTEST_CEIL=1800 KTEST_CORPUS=test/kernel/uproc-lane.l KTEST_INITRD=$(ko)/uproc-a64/hello \
+	@KTEST_CEIL=1800 KTEST_CORPUS="-l test/kernel/uproc-lane.l" KTEST_INITRD=$(ko)/uproc-a64/hello \
 	   $m $(S)/tools/ktest.l $(ko)/love-a64.elf - a64 "uproc: ok"
 endif
 ifeq ($(QEMU_A64),)
@@ -1365,9 +1367,9 @@ else
 test_kernel_rpi3: host $(S)/tools/ktest.l
 	@$(MAKE) -s a=a64 kb=pi $(ko)/love-a64pi.img
 	@echo TEST $(ko)/love-a64pi.img "(the pi under qemu raspi3ap: the mini uart, headless, TCG, ceiling 3600s; three boots, laws, uu, kernel)"
-	@KTEST_CORPUS="test/kernel/all.l laws" $m $(S)/tools/ktest.l $(ko)/love-a64pi.img - a64pi
-	@KTEST_CORPUS="test/kernel/all.l uu" $m $(S)/tools/ktest.l $(ko)/love-a64pi.img - a64pi
-	@KTEST_CORPUS="test/kernel/all.l kernel" $m $(S)/tools/ktest.l $(ko)/love-a64pi.img - a64pi
+	@KTEST_CORPUS="-l test/kernel/all.l laws" $m $(S)/tools/ktest.l $(ko)/love-a64pi.img - a64pi
+	@KTEST_CORPUS="-l test/kernel/all.l uu" $m $(S)/tools/ktest.l $(ko)/love-a64pi.img - a64pi
+	@KTEST_CORPUS="-l test/kernel/all.l kernel" $m $(S)/tools/ktest.l $(ko)/love-a64pi.img - a64pi
 endif
 
 qemu_rv64_at := $(shell command -v qemu-system-riscv64 2>/dev/null)
@@ -1387,7 +1389,7 @@ test_kernel_uproc_rv64: host $(S)/tools/ktest.l
 	@$(MAKE) -s a=rv64 $(ko)/love-rv64.elf
 	@mkdir -p $(ko)/uproc-rv64 && $(ho)/love mooncc -rt out/rt -t rv64 test/kernel/c/hello.c -o $(ko)/uproc-rv64/hello
 	@echo TEST $(ko)/love-rv64.elf "(C programs and love as rv64 processes: U-mode, address spaces of their own)"
-	@KTEST_CORPUS=test/kernel/uproc-lane.l KTEST_INITRD=$(ko)/uproc-rv64/hello KTEST_CEIL=900 \
+	@KTEST_CORPUS="-l test/kernel/uproc-lane.l" KTEST_INITRD=$(ko)/uproc-rv64/hello KTEST_CEIL=900 \
 	   $m $(S)/tools/ktest.l $(ko)/love-rv64.elf - rv64 "uproc: ok"
 endif
 
@@ -1407,7 +1409,7 @@ test_kernel_wasm: host
 	@$(MAKE) -s wasm
 	@echo TEST out/love.wasm "(node: the kernel corpus on the woken image, serial, headless; /mnt/host a fresh directory)"
 	@rm -rf $(ko)/wasm/host && mkdir -p $(ko)/wasm/host
-	@INLE_RAM=768 $(NODE) $(S)/inle/wasm/inle.mjs --host $(R)/$(ko)/wasm/host --image $(ko)/wasm/love.image $(R)/$(ko)/love.wasm test/kernel/all.l \
+	@INLE_RAM=768 $(NODE) $(S)/inle/wasm/inle.mjs --host $(R)/$(ko)/wasm/host --image $(ko)/wasm/love.image $(R)/$(ko)/love.wasm -l test/kernel/all.l \
 	   < /dev/null > $(ko)/wasm/kernel.log 2>&1; \
 	 grep -q "image awake" $(ko)/wasm/kernel.log \
 	   && grep -qx "the seat keeps this" $(ko)/wasm/host/kept.txt \
@@ -1436,7 +1438,7 @@ test_kernel_wasm: host
 	@rm -f out/wasm/winrun.ppm
 	@printf 'hi\033[A!' | INLE_RAM=256 $(NODE) $(S)/inle/wasm/inle.mjs --fb 640x400 --dump out/wasm/winrun.ppm \
 	   --after "winrun: paper" --press "KeyA ArrowUp KeyQ" --click 100,50 --for 120 \
-	   --image out/wasm/love.image $(R)/out/love.wasm test/kernel/winrun.l > out/wasm/winrun.log 2>&1; \
+	   --image out/wasm/love.image $(R)/out/love.wasm -l test/kernel/winrun.l > out/wasm/winrun.log 2>&1; \
 	 grep -q "winrun: paper 640x400 shown 400" out/wasm/winrun.log \
 	   && grep -q 'winrun: (text "hi!")' out/wasm/winrun.log \
 	   && grep -q "winrun: (down 30)" out/wasm/winrun.log && grep -q "winrun: (up 30)" out/wasm/winrun.log \
@@ -1445,30 +1447,42 @@ test_kernel_wasm: host
 	   && grep -q "winrun: (release 1 100 50)" out/wasm/winrun.log \
 	   && $(NODE) $(R)/test/gate/ppmcolor.mjs out/wasm/winrun.ppm 255,128,0 \
 	   || { tail -12 out/wasm/winrun.log; echo "FAIL test_kernel_wasm (the window)"; exit 1; }
+	@echo TEST test/kernel/winproc.l "(the same window from a process)"
+	@rm -f out/wasm/winproc.ppm
+	@printf 'hi\033[A!' | INLE_RAM=256 $(NODE) $(S)/inle/wasm/inle.mjs --fb 640x400 --dump out/wasm/winproc.ppm \
+	   --after "winrun: paper" --press "KeyA ArrowUp KeyQ" --click 100,50 --for 120 \
+	   --image out/wasm/love.image $(R)/out/love.wasm -l test/kernel/winproc.l > out/wasm/winproc.log 2>&1; \
+	 grep -q "winrun: paper 640x400 shown 400" out/wasm/winproc.log \
+	   && grep -q 'winrun: (text "hi!")' out/wasm/winproc.log \
+	   && grep -q "winrun: (down 328)" out/wasm/winproc.log && grep -q "winrun: (up 16)" out/wasm/winproc.log \
+	   && grep -q "winrun: (release 1 100 50)" out/wasm/winproc.log \
+	   && grep -q "winproc: status 0" out/wasm/winproc.log \
+	   && $(NODE) $(R)/test/gate/ppmcolor.mjs out/wasm/winproc.ppm 255,128,0 \
+	   || { tail -12 out/wasm/winproc.log; echo "FAIL test_kernel_wasm (the window from a process)"; exit 1; }
 	@echo TEST test/gate/idle.mjs "(the machine still sleeps once it has been typed at)"
 	@$(NODE) $(R)/test/gate/idle.mjs $(R)/out/love.wasm out/wasm/love.image out/wasm/idle.log \
 	   || { tail -5 out/wasm/idle.log; echo "FAIL test_kernel_wasm"; exit 1; }
 	@echo TEST test/kernel/horn.l "(the horn: a ramp through the port and out of the machine)"
 	@INLE_RAM=256 $(NODE) $(S)/inle/wasm/inle.mjs --horn out/wasm/horn.raw --image out/wasm/love.image \
-	   $(R)/out/love.wasm test/kernel/horn.l < /dev/null > out/wasm/horn.log 2>&1; \
+	   $(R)/out/love.wasm -l test/kernel/horn.l < /dev/null > out/wasm/horn.log 2>&1; \
 	 grep -q "horn wrote 80000" out/wasm/horn.log \
 	   || { tail -20 out/wasm/horn.log; echo "FAIL test_kernel_wasm (the horn refused the machine)"; exit 1; }
 	@$m $(R)/test/gate/horn.l out/wasm/horn.raw || { echo "FAIL test_kernel_wasm"; exit 1; }
 	@echo TEST "the fetch door (wget aboard, off --origin, the tree standing in for the page)"
 	@INLE_RAM=256 $(NODE) $(S)/inle/wasm/inle.mjs --origin $(R) --image out/wasm/love.image $(R)/out/love.wasm \
-	   sh -c 'mkdir -p /s; wget -O /s/v /VERSION && cmp /s/v /love/VERSION && echo fetch: ok; wget -q -O /s/no /no-such-file; echo missing: $$?' \
+	   -l test/kernel/ksh.l 'mkdir -p /s; wget -O /s/v /VERSION && cmp /s/v /love/VERSION && echo fetch: ok; wget -q -O /s/no /no-such-file; echo missing: $$?' \
 	   < /dev/null > out/wasm/fetch.log 2>&1; \
 	 grep -q "fetch: ok" out/wasm/fetch.log && grep -q "missing: 4" out/wasm/fetch.log \
 	   || { tail -8 out/wasm/fetch.log; echo "FAIL test_kernel_wasm (the fetch door)"; exit 1; }
 	@echo TEST test/kernel/horn.l "(--deaf: the machine outlives a speaker that stopped taking)"
 	@timeout 120 $(NODE) $(S)/inle/wasm/inle.mjs --deaf --image out/wasm/love.image \
-	   $(R)/out/love.wasm test/kernel/horn.l < /dev/null > out/wasm/deaf.log 2>&1; \
+	   $(R)/out/love.wasm -l test/kernel/horn.l < /dev/null > out/wasm/deaf.log 2>&1; \
 	 grep -q "horn wrote 80000" out/wasm/deaf.log \
 	   || { tail -5 out/wasm/deaf.log; echo "FAIL test_kernel_wasm (a dead speaker stopped the machine)"; exit 1; }
 	@echo "  deaf: ok -- the ring fills, nobody empties it, and the walk goes on"
 	@echo TEST test/kernel/lift.l "(the lift: a path written to /proc/lift, and the file lands outside)"
 	@rm -f out/wasm/lifted.txt; INLE_RAM=256 $(NODE) $(S)/inle/wasm/inle.mjs --lifts out/wasm \
-	   --image out/wasm/love.image $(R)/out/love.wasm test/kernel/lift.l < /dev/null > out/wasm/lift.log 2>&1; \
+	   --image out/wasm/love.image $(R)/out/love.wasm -l test/kernel/lift.l < /dev/null > out/wasm/lift.log 2>&1; \
 	 grep -q "lift asked" out/wasm/lift.log && grep -q "carried out of the machine, whole" out/wasm/lifted.txt \
 	   || { tail -5 out/wasm/lift.log; echo "FAIL test_kernel_wasm (the lift did not land)"; exit 1; }
 	@echo "  lift: ok -- the file came out under its own name"
@@ -1477,26 +1491,26 @@ test_kernel_wasm: host
 	   || { echo "FAIL test_kernel_wasm (the seat's wall)"; exit 1; }
 	@echo TEST test/kernel/pkcheck.l "(harp's pack: the two arms answer the same bytes HERE)"
 	@$(NODE) $(S)/inle/wasm/inle.mjs --image out/wasm/love.image $(R)/out/love.wasm \
-	   test/kernel/pkcheck.l < /dev/null > out/wasm/pack.log 2>&1; \
+	   -l test/kernel/pkcheck.l < /dev/null > out/wasm/pack.log 2>&1; \
 	 grep -q "gain 20000     1" out/wasm/pack.log && grep -q "gain 900000    1" out/wasm/pack.log \
 	   && grep -q "gain 100       1" out/wasm/pack.log \
 	   || { cat out/wasm/pack.log; echo "FAIL test_kernel_wasm (pack differs on this seat)"; exit 1; }
 	@echo "  pack: ok -- pinv and the byte loop agree where the float-to-int is not the host's"
 	@echo TEST test/kernel/proc.l "(a process: love in memory of its own, its calls through the kernel)"
 	@INLE_RAM=512 $(NODE) $(S)/inle/wasm/inle.mjs --image out/wasm/love.image $(R)/out/love.wasm \
-	   test/kernel/proc.l < /dev/null > out/wasm/proc.log 2>&1; \
+	   -l test/kernel/proc.l < /dev/null > out/wasm/proc.log 2>&1; \
 	 grep -qx "proc: ok" out/wasm/proc.log || { tail -5 out/wasm/proc.log; echo "FAIL test_kernel_wasm (proc)"; exit 1; }
 	@echo "  proc: ok -- its own cwd and environment, its stdio, and its status back"
 	@echo TEST test/kernel/spawn.l "(a process starts processes: spawn, wait, kill, the shell's pipelines)"
 	@INLE_RAM=768 $(NODE) $(S)/inle/wasm/inle.mjs --image out/wasm/love.image $(R)/out/love.wasm \
-	   test/kernel/spawn.l < /dev/null > out/wasm/spawn.log 2>&1; \
+	   -l test/kernel/spawn.l < /dev/null > out/wasm/spawn.log 2>&1; \
 	 grep -qx "spawn: ok" out/wasm/spawn.log || { tail -5 out/wasm/spawn.log; echo "FAIL test_kernel_wasm (spawn)"; exit 1; }
 	@echo "  spawn: ok -- a pipeline of love processes, the shell's own stages, kill and wait"
 	@echo TEST test/kernel/cprog.l "(a C program is a process: mooncc's wasm, by path and on PATH, in a pipeline)"
 	@rm -rf out/wasm/cprog && mkdir -p out/wasm/cprog
 	@for c in hello cat; do $(ho)/love mooncc -t wasm test/kernel/c/$$c.c -o out/wasm/cprog/$$c.wasm || exit 1; done
 	@INLE_RAM=768 $(NODE) $(S)/inle/wasm/inle.mjs --host $(R)/out/wasm/cprog --image out/wasm/love.image $(R)/out/love.wasm \
-	   test/kernel/cprog.l < /dev/null > out/wasm/cprog.log 2>&1; \
+	   -l test/kernel/cprog.l < /dev/null > out/wasm/cprog.log 2>&1; \
 	 grep -qx "cprog: ok" out/wasm/cprog.log || { tail -5 out/wasm/cprog.log; echo "FAIL test_kernel_wasm (cprog)"; exit 1; }
 	@echo "  cprog: ok -- a C hello and a C cat, as the process shell and the kernel's run them"
 
@@ -1521,7 +1535,7 @@ test_nestwasm:
 	@$(MAKE) -s wasm
 	@echo TEST test/kernel/nest.l "(the wasm module rebuilt aboard the wasm seat)"
 	@INLE_RAM=1024 $(NODE) $(S)/inle/wasm/inle.mjs --for 2400 \
-	   --image out/wasm/love.image $(R)/out/love.wasm test/kernel/nest.l \
+	   --image out/wasm/love.image $(R)/out/love.wasm -l test/kernel/nest.l \
 	   < /dev/null > out/wasm/nest.log 2>&1; \
 	 grep -q "nest: cook wasm answered 0, the module stands" out/wasm/nest.log \
 	   || { tail -20 out/wasm/nest.log; echo "FAIL test_nestwasm"; exit 1; }

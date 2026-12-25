@@ -20,6 +20,8 @@
    ; lush's own code in a stage: a function in a pipeline, a subshell's status, a loop fed by
    ; a pipe keeping its variable, and the function seeing the shell's variables and positionals
    sh (run ["sh" "-c" "v=w; f() { echo $v$1$2; }; f a | tr w x; (f b; exit 3); echo st$?; echo c | while read l; do f $l; done; set -- p q; echo $v$1$2 | tr w y" "s"])
+   ; a signal it catches runs its handler, one it ignores goes by
+   si (run ["sh" "-c" "trap 'echo caught' INT; kill -INT $$; echo after; trap '' INT; kill -INT $$; echo alive"])
    b (run ["-e" "(: _ (say out (show ((cite 'posix 'cwd) 0))) (quit 0))"])
    ; the console's 24-bit colour reaches a process: lore's check, baked against its getenv
    c (run ["-e" "(: _ (say out (show ((cite 'view 'view-deep?) 0))) (quit 0))"])
@@ -35,6 +37,7 @@
             (<a != 7) ("status " + show <a + ", not 7, wrote " + show >a)
             (>a != "kept\n/tmp\n/etc\n") ("the shell wrote " + show >a)
             (<sh != 0 || >sh != "xa\nwb\nst3\nwc\nypq\n") ("lush's own stages: status " + show <sh + ", wrote " + show >sh)
+            (<si != 0 || >si != "caught\nafter\nalive\n") ("a trapped and an ignored INT: status " + show <si + ", wrote " + show >si)
             (<b != 0 || >b != "\"/tmp\"") ("love wrote " + show >b + ", status " + show <b)
             (<c != 0 || >c != "1") ("lore's colour check wrote " + show >c + ", status " + show <c)
             (<d != 0 || !mem) ("sysconf wrote " + show >d + " beside ram-words " + show rw)

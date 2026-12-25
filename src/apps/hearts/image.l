@@ -95,7 +95,7 @@
    rsz (32 * mib)
    _ (#r1 <= rsz * 512 || gone "the root outgrows its part")
    esp (fatimg (128 * mib) [["EFI/BOOT/BOOTAA64.EFI" efi] ["love.elf" kelf]
-                            ["love.cmd" "src/inle/uefi/menu.l\n"] ["boot.l" bootl] ["Image" image]])
+                            ["love.cmd" "-l src/inle/uefi/menu.l\n"] ["boot.l" bootl] ["Image" image]])
    data (ext4-image (ext4-make 16384 (made "data") (made "data hash") stamp) 16384)
    ps [["esp" esp-type mib (128 * mib) esp]
        ["root" linux-type (129 * mib) rsz r1]
