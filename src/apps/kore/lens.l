@@ -78,7 +78,7 @@
        hy (lens-texmf "tex/generic/hyphen/hyphen.tex")
        _ (elem () (hy . tfms) ?
             (udie 1 "markdown: -t dvi wants Computer Modern's TFMs and hyphen.tex from a TeX tree; set CAJA_TEXMF"))
-       ms (clock 0) sec (ms // 1000) ymd (civil (sec // 86400))
+       sec (tz-local (tz-zone 0) (clock 0 // 1000)) ymd (civil (sec // 86400))
        J ((cite 'verbs 'lift 'caja-doc) 'cd-job tfms hy [(ymd 0) (ymd 1) (ymd 2) (sec % 86400 // 60)])
        doc (lens-roff? s ? (cite 'lapiz 'rfread s) (cite 'lapiz 'mdread s))
        ((cite 'verbs 'lift 'caja-doc) 'cd-dvi J doc))

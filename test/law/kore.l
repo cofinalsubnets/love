@@ -219,8 +219,9 @@
       (uodesc 1 = "001") (uodesc 255 = "377") (uodesc 127 = "177")
       (uodname 10 = "nl") (uodname 32 = "sp") (uodname 127 = "del")
       (uodname 255 = "del") (uodname 65 = "A")            ; -ta masks the high bit
-      (uodtype "x1" = '(x 1 2)) (uodtype "o2" = '(o 2 6)) (uodtype "d4" = '(d 4 11))
-      (uodtype "u1" = '(u 1 3)) (uodtype "c" = '(c 1 3)) !(uodtype "q")))
+      (uodtypes "x1" = '((x 1 2 0))) (uodtypes "o2" = '((o 2 6 0))) (uodtypes "d" = '((d 4 11 0)))
+      (uodtypes "x1zcuL" = '((x 1 2 1) (c 1 3 0) (u 8 20 0)))
+      !(uodtypes "q") !(uodtypes "x3") !(uodtypes "x1q")))
 
 ; --- the report floor (fs.l): stat's mode and timestamp, du's human face (rounded up, GNU's rule) ---
 (: (test
@@ -229,8 +230,9 @@
       (ust-perm 33261 = "-rwxr-xr-x") (ust-perm 17407 = "drwxrwxrwt")
       (ust-kind 33188 10 = "regular file") (ust-kind 33188 0 = "regular empty file")
       (ust-kind 16877 4 = "directory") (ust-kind 41471 2 = "symbolic link")
-      (ustamp 0 = "1970-01-01 00:00:00.000000000 +0000")
-      (ustamp 1700000000073610912 = "2023-11-14 22:13:20.073610912 +0000")
+      (ustamp tz-utc 0 = "1970-01-01 00:00:00.000000000 +0000")
+      (ustamp tz-utc 1700000000073610912 = "2023-11-14 22:13:20.073610912 +0000")
+      (ustamp (_ \ [-12600 "NST"]) 0 = "1969-12-31 20:30:00.000000000 -0330")
       (uhuman 0 = "0") (uhuman 1023 = "1023")
       (uhuman 1024 = "1.0K") (uhuman 4096 = "4.0K") (uhuman 12288 = "12K")
       (uhuman 102400 = "100K") (uhuman 1500160 = "1.5M") (uhuman 3000000000 = "2.8G")
@@ -499,7 +501,9 @@
       (two? (sp "s/a/b/g; 3p")) (two? (sp "2 p")) (two? (sp "s|/|_|"))
       (#<>(sp "p;p;p") = 3)
       !(sp "s/a") !(sp ",")                                      ; unterminated s; a legless ,
-      !(sp "2,3q") !(sp "x") !(sp "s/a/b/x")                     ; q takes one address; unknown verb/flag
+      !(sp "2,3q") !(sp "k") !(sp "s/a/b/x")                     ; q takes one address; unknown verb/flag
+      (<><<>(sp "2,4{p;d}") = '(ln 4)) !(sp "0,3p") !(sp "+2p")   ; 0 wants a regex behind it, + a first address
+      (#(<<>(sp "/a/{p;/b/{d;p}}") 3) = 2)                       ; a block's commands are its payload
       !(sp "s/a\\{/b/")                                          ; the regex dialect refuses through
       ; the dialect reaches an address and an s alike
       (two? (sp "s/\\(a\\|b\\)/x/")) (two? (sparse "s/(a|b)/x/" 1))
