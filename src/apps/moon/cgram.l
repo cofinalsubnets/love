@@ -13,12 +13,14 @@
    (cx-bin ps t l r) (cx-op ps (cx-ops (tkv t)) l r)
    (cx-op ps op l r) (vecty? (ptype ps l) || vecty? (ptype ps r) ? (cx-vbin ps op l r) (mkbin ps op l r))
    (cx-asn ps t lv r) (cx-asnop ps <>(assoc (tkv t) asnops) lv r)
-   (cx-asnop ps op lv r)
-    (: greg (two? lv && <lv = 'var && two? (peep (ps 'gregs) <>lv ()))
+   (cx-asnop ps op lv0 r)
+    (: lv (atlv ps lv0)
+       greg (two? lv && <lv = 'var && two? (peep (ps 'gregs) <>lv ()))
        lt (ptype ps lv)
        ; a _BitInt takes the value at its own width
        (bi x) (bint? lt && ptype ps x != lt ? ['cast lt x] x)
        (? greg (cx-no ps "a write to a global register variable" ())
+          (atq? ps lv) (op ? (atrmw ps op lv r () (cx-op ps op)) (atst ps lv r))
           !op ['asn lv (bi r)]
           (calm? lv) (cx-op ps op lv r @ 0 0 x ['asn lv (bi x)])
           (vecty? lt || bint? lt)                     ; a vector's or a _BitInt's lvalue is read once, through its address
@@ -41,6 +43,11 @@
    (cx-step ps e x)
     (ptype ps e @ ty
        (? (vecty? ty) (cx-no ps "++ or -- on a vector" ())
+          (atq? ps (atlv ps e))
+           (: post (<x = 'post)
+              d (? post (x 2) (<x = 'asn) (x 2 1 = '- ? -1 1) (x 1 = '- ? -1 1))
+              op (d < 0 ? '- '+)
+              (atrmw ps op (atlv ps e) '(num 1) post (cx-op ps op)))
           (bint? ty)                                  ; a _BitInt's step is += 1, wrapping at its width
            (: post (<x = 'post)
               d (? post (x 2) (<x = 'asn) (x 2 1 = '- ? -1 1) (x 1 = '- ? -1 1))
@@ -67,7 +74,9 @@
           (op = 'bnot && elem (cx-vel ps ty) '(half bf16 float double)) (cx-no ps "~ on a float vector" ())
           (cx-vside ps e @ [x ds] (cx-vwrap ds ['clit ty ['init (map (i \ ['un op ['dot x (show i)]]) ^(cx-vk ps ty))]] ty))))
    ; v[i]: the element at i, through the vector's address
-   (cx-sub ps a i)
+   (cx-sub ps a i) (atrd ps (cx-sub0 ps a i))
+   (cx-dot ps b nm) (? (atq? ps (atlv ps b)) (cx-no ps "a member of an _Atomic struct or union is not reached alone" ()) (atrd ps ['dot b nm]))
+   (cx-sub0 ps a i)
     (ptype ps a @ ty
        (!(vecty? ty) ? ['deref ['bin '+ a i]]
           (cx-vplace ps a @ [x ds] (: et (cx-vel ps ty) (cx-vwrap ds ['deref ['bin '+ ['cast ['ptr et] ['addr x]] i]] et)))))
@@ -89,10 +98,10 @@
           ['cast cty e]))
    (cx-szn ps n w) (charm? n ? ['cast (szty ps) ['num n]] (cx-no ps "\(w) an incomplete type" ()))
    (cx-szty ps st) (<st @ ty (varr? ty ? ['bin '* <>>ty ['num (tsz ps <>ty)]] (cx-szn ps (tsz ps ty) "sizeof")))
-   (cx-szof ps e) (ptype ps e @ ty (!ty || varr? ty ? ['szof e] (cx-szn ps (tsz ps ty) "sizeof")))
+   (cx-szof ps e) (ptype ps (atlv ps e) @ ty (!ty || varr? ty ? ['szof e] (cx-szn ps (tsz ps ty) "sizeof")))
    (cx-alty ps st) (cx-szn ps (tyask ps st) "alignof")
-   (cx-alof ps e) (ptype ps e @ ty (ty ? (cx-szn ps (exal ps e ty) "alignof") (cx-bad ps)))
-   (cx-addr ps e) (nulloff ps e @ n (charm? n ? ['num n] ['addr e]))
+   (cx-alof ps e0) (: e (atlv ps e0) (ptype ps e @ ty (ty ? (cx-szn ps (exal ps e ty) "alignof") (cx-bad ps))))
+   (cx-addr ps e0) (atlv ps e0 @ e (nulloff ps e @ n (charm? n ? ['num n] ['addr e])))
    ; gcc's __real__ and __imag__: a complex's part, an lvalue; a real's own value, or its zero
    (cx-part ps k e)
     (ptype ps e @ ty
@@ -108,7 +117,7 @@
           (libfwd nm) (libfwd nm @ f (peep (ps 'sigs) f () ? 0 (pin (ps 'sigs) f (libsig ps f)), ['var f]))
           (: ev (peep (ps 'declaring) nm () ? () (peep (ps 'enums) nm ()))
              ; a name a block-scope extern hides a local of reads as the extern's alias
-             (cint? ev ? (enumnum ps nm ev) ['var (peep (ps 'xren) nm nm)]))))
+             (cint? ev ? (enumnum ps nm ev) (atrd ps ['var (peep (ps 'xren) nm nm)])))))
    (cx-num ps t)
     (: k (tkk t) v (tkv t)
        (? (k = 'num && pchar ps = 'char && chq? t && 127 < v && v < 256) ['num (v - 256)]
@@ -253,7 +262,7 @@
       76 (\ ps [_1 _2] (_2))
       77 (\ ps [_1 _2] ((cx-part ps "re" _2)))
       78 (\ ps [_1 _2] ((cx-part ps "im" _2)))
-      79 (\ ps [_1 _2] (['deref _2]))
+      79 (\ ps [_1 _2] ((atrd ps ['deref _2])))
       80 (\ ps [_1 _2] (['laddr (lname ps (tkv _2))]))
       81 (\ ps [_1 _2] ((cx-addr ps _2)))
       82 (\ ps [_1 _2] ((cx-pos ps _2)))
@@ -265,8 +274,8 @@
       90 (\ ps [_1 _2 _3] ((cx-call ps _1 ())))
       91 (\ ps [_1 _2 _3 _4] ((cx-call ps _1 (rev _3))))
       92 (\ ps [_1 _2 _3 _4] ((cx-sub ps _1 _3)))
-      93 (\ ps [_1 _2 _3] (['dot _1 (tkv _3)]))
-      94 (\ ps [_1 _2 _3] (['dot ['deref _1] (tkv _3)]))
+      93 (\ ps [_1 _2 _3] ((cx-dot ps _1 (tkv _3))))
+      94 (\ ps [_1 _2 _3] ((cx-dot ps ['deref _1] (tkv _3))))
       95 (\ ps [_1 _2] ((cx-step ps _1 ['post _1 1])))
       96 (\ ps [_1 _2] ((cx-step ps _1 ['post _1 -1])))
       97 (\ ps [_1] ([_1]))
