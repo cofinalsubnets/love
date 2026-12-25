@@ -37,13 +37,16 @@
                  (hot? q ? (say q <>r, close q, 1) 0))
        0)))
    ; the stat leads so `cannot open X` and `cannot create Y` stay apart (one errno covers
-   ; either end); it is the stat the mode comes from. ucopy1 says and answers 0; ucopy leaves 1
+   ; either end). a new file takes src's permission bits under the umask, never its setuid
+   ; ones; one already there keeps its own. ucopy1 says and answers 0; ucopy leaves 1
    (usay-err m) (say err m, put err 10, 0)
+   (umasked m) (m & (4095 ^ umask-now 0))
    (ucopy1 who src dst)
-    (stat src @ st
-     (? (atom? st) (usay-err (who + ": cannot open " + src))
-        !(ucopy-bytes src dst) (usay-err (who + ": cannot create " + dst))
-        (chmod dst (4095 & <>>st), 1)))
+    (: st (stat src) was (stat dst)
+       (? (atom? st) (usay-err (who + ": cannot open " + src))
+          !(ucopy-bytes src dst) (usay-err (who + ": cannot create " + dst))
+          (two? was) 1
+          (chmod dst (umasked (511 & st 2)), 1)))
    (ucopy who src dst) (ucopy1 who src dst ? 1 (uleave 1))
    ; m said on stderr and a line read back: 1 for a y or Y first, else 0 (eof too)
    (uyes m) (: _ (say err m, flush err)
@@ -470,12 +473,14 @@
            new? (r? && two? st && elem (61440 & st 2) '(4096 8192 24576 49152))
            k (? !new? (ucopy1 who s d)
                 (umknod who d (st 2) (ust-at st 12)) (no "create" d)
-                (: _ (chmod d (4095 & st 2)) 1))
+                (: _ (chmod d (umasked (511 & st 2))) 1))
            _ (k && p? && two? st ? (keep st d))
            k)
-       ; top-down: a directory laid first, its entries after, its mode last
+       ; top-down: a directory laid first, its entries after, its mode last. a new one keeps the
+       ; setgid bit its parent gave it, and one already there its whole mode
        (tree s d)
-        (udirp d ? 0 (mkdir d 493, said s d),
+        (: there (udirp d)
+           _ (there ? 0 (mkdir d 493, said s d))
          (!(udirp d) ? (no "create" d)
           (: ok (foldl (ok \ nm \ (: sp (s + "/" + nm) dp (d + "/" + nm)
                                      k (? (kind sp = 'dir) (tree sp dp)
@@ -486,7 +491,8 @@
              st (stat s)
              _ (? !(two? st) ()
                   p? (keep st d)
-                  (chmod d (4095 & st 2)))
+                  there ()
+                  (chmod d (umasked (1023 & st 2) | (stat d @ dt (two? dt ? (1024 & dt 2) 0)))))
              ok)))
        (one s d) (: k (kind s = 'link ? (link s d) (file s d)) _ (k ? (said s d)) k)
        (s \ d \ (? !(kind s = 'dir) (one s d)

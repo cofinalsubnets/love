@@ -226,6 +226,14 @@ mkdir "$F/e"; korerun rm -d "$F/e" && [ ! -e "$F/e" ] || fail "kore rm -d"
 # cp -a keeps mode, time and a link as a link; -n leaves what is there
 mkdir "$F/s"; printf 'hi\n' > "$F/s/f"; chmod 640 "$F/s/f"; ln -s f "$F/s/l"; touch -d @1000000000 "$F/s/f"
 korerun cp -a "$F/s" "$F/d" && [ "$(stat -c '%a %Y' "$F/d/f")" = "640 1000000000" ] && [ "$(readlink "$F/d/l")" = f ] || fail "kore cp -a"
+# without -p a new file takes the bits the umask leaves, never setuid; one already there keeps its mode
+printf 'su\n' > "$F/su"; chmod 4777 "$F/su"; printf 'x\n' > "$F/ex"; chmod 604 "$F/ex"
+mkdir "$F/sd" "$F/sg" "$F/xd"; chmod 3777 "$F/sd"; chmod 2755 "$F/sg"; mkdir "$F/xd/sd"; chmod 700 "$F/xd/sd"
+(umask 027; korerun cp "$F/su" "$F/su1" && korerun cp "$F/su" "$F/ex" && korerun cp -r "$F/sd" "$F/sd1" \
+  && korerun cp -r "$F/sd" "$F/sg/sd" && korerun cp -r "$F/sd" "$F/xd") || fail "kore cp under a umask"
+r=$(stat -c %a "$F/su1" "$F/ex" "$F/sd1" "$F/sg/sd" "$F/xd/sd" | tr '\n' ' ')
+[ "$r" = "750 604 1750 3750 700 " ] || fail "kore cp's modes ($r)"
+korerun cp -p "$F/su" "$F/su2" && [ "$(stat -c %a "$F/su2")" = 4777 ] || fail "kore cp -p of a setuid file of ours"
 printf 'new\n' > "$F/n1"; printf 'old\n' > "$F/n2"; korerun cp -n "$F/n1" "$F/n2"; [ "$(cat "$F/n2")" = old ] || fail "kore cp -n"
 korerun cp -t "$F/d" "$F/n1" && [ -f "$F/d/n1" ] || fail "kore cp -t"
 # ln into a directory, and -sfn over a link to one
