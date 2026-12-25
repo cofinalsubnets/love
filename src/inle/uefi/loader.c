@@ -105,6 +105,15 @@ static u64 rdtsc(void) {
  asm volatile ("rdtsc" : "=a"(lo), "=d"(hi));
  return (u64) hi << 32 | lo; }
 
+// the framebuffer's 2M pages write-combining, where the firmware's MTRRs leave it uncached and
+// a store a pixel: slot 5 of the PAT, write-through at reset, is made WC and named by PAT | PWT
+static void fbwc(u64 *pd, u64 at, u64 len) {
+ u32 lo, hi;
+ if (at + len > 0x100000000ull) return;                // past the mapped 4G
+ asm volatile ("rdmsr" : "=a"(lo), "=d"(hi) : "c"(0x277));
+ asm volatile ("wrmsr" :: "a"(lo), "d"((hi & ~0xff00u) | 0x100), "c"(0x277));
+ for (u64 v = at & ~0x1fffffull; v < at + len; v += 0x200000) pd[v >> 21] |= 0x1008; }
+
 static u64 rdcr3(void) {
  u64 v;
  asm volatile ("mov %%cr3, %0" : "=r"(v));
@@ -332,6 +341,7 @@ u64 efi_main(void *handle, void *st) {
  for (u64 i = 0; i < 2048; i++) pt[3 * 512 + i] = (i << 21) | 0x83;
  for (u64 i = 0; i < 4; i++) pt[2 * 512 + i] = (u64) &pt[(3 + i) * 512] | 3;
  for (u64 i = 0; i < 4; i++) pt[1 * 512 + i] = (u64) &pt[(3 + i) * 512] | 3;
+ if (kb->has_fb) fbwc(pt + 3 * 512, (u64) kb->fb.base, (u64) kb->fb.pitch_px * kb->fb.h * 4);
  if (kbase != lo) {
   u64 *kpd = pt + 7 * 512;                       // the low window's first GiB, in 2M pages
   for (u64 i = 0; i < 512; i++) kpd[i] = (i << 21) | 0x83;
