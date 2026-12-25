@@ -65,6 +65,8 @@
      (wsdelw   (sheaf window)         top)
      (wsdofloat (sheaf window rect)   sheaf)
      (wssink   (sheaf window)         sheaf)
+     (wsfit    (sheaf sheaf)          sheaf)
+     (wsfitr   (sheaf sheaf tag rect) rect)
      (wsflhere (sheaf)                wrow)
      (wstilez  (sheaf)                zipper)
      (wsmaster (sheaf)                sheaf)
