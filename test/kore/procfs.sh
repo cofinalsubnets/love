@@ -46,12 +46,16 @@ else
   korerun uptime | grep -q users && fail "kore uptime invented a user count"
 fi
 # ps's faces on pid 1 and every header, TZ=UTC0: -o renamed and blank, -p, -f, aux, -e, -u,
-# an unknown key, a missing pid. TIME digits are blanked (width kept); vsz and rss by header
+# an unknown key, a missing pid. pid 1 may wake between the two reads, so a mismatch is read
+# again, and a real one stays. TIME digits are blanked (width kept); vsz and rss by header
 pstm() { sed -E 's/[0-9]{2}:[0-9]{2}:[0-9]{2}/HH:MM:SS/; s/ [0-9]+:[0-9]{2} / M:SS /'; }
 for c in "-o pid,ppid,user,comm,stat,tty -p 1" "-o pid=,ppid=,comm= -p 1" "-o pid,user,stat,ni -p 1" "-f -p 1" \
          "-fp 1" "-fp1" "-p1 -opid=,comm="; do
   # shellcheck disable=SC2086
-  TZ=UTC0 ps $c | pstm > "$g"; TZ=UTC0 korerun ps $c | pstm > "$o"; same "ps $c"
+  for try in 1 2 3 4 5; do
+    TZ=UTC0 ps $c | pstm > "$g"; TZ=UTC0 korerun ps $c | pstm > "$o"; cmp -s "$g" "$o" && break
+  done
+  same "ps $c"
 done
 ps -o pid,user,vsz,rss,stat,ni -p 1 | head -1 > "$g"; korerun ps -o pid,user,vsz,rss,stat,ni -p 1 | head -1 > "$o"; same "ps -o vsz,rss's headers"
 # aux's pid-1 row: %CPU %MEM VSZ RSS (fields 3-6) move too, blanked in place
@@ -60,7 +64,11 @@ psmv() { awk -v on="$1" "$psmvp"; }
 for c in -e -ef aux; do
   blank=0; [ "$c" = aux ] && blank=1
   # shellcheck disable=SC2086
-  TZ=UTC0 ps $c | awk 'NR == 1 || $2 == 1 || $1 == 1' | pstm | psmv $blank > "$g"; TZ=UTC0 korerun ps $c | awk 'NR == 1 || $2 == 1 || $1 == 1' | pstm | psmv $blank > "$o"; same "ps $c"
+  for try in 1 2 3 4 5; do
+    TZ=UTC0 ps $c | awk 'NR == 1 || $2 == 1 || $1 == 1' | pstm | psmv $blank > "$g"; TZ=UTC0 korerun ps $c | awk 'NR == 1 || $2 == 1 || $1 == 1' | pstm | psmv $blank > "$o"
+    cmp -s "$g" "$o" && break
+  done
+  same "ps $c"
 done
 # -o's value at the end of a cluster
 for c in "-eo pid,comm" "-Aopid,comm" "-eo pid -o comm"; do
