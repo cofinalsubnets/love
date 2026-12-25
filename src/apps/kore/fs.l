@@ -124,14 +124,110 @@
        e (umknod "mknod" nm (md | kind) dev)
        (e ? (udie 1 ("mknod: cannot create " + nm + ": " + show e)) 0))
 
+   ; -- the time zone: TZ, else /etc/localtime. a zone maps utc seconds to
+   ; [offset-east-seconds abbreviation]: a TZif file's transitions and footer rule, else a
+   ; posix rule (EST5EDT,M3.2.0,M11.1.0); an empty TZ, or nothing readable, is utc
+   (tzday0 s) (s // 86400 @ q (s < q * 86400 ? (q - 1) q))
+   (tzs s k n) (foldl (\ a i (a * 256 + s (k + i))) (s k >= 128 ? -1 0) ^n)
+   (tzu s k n) (foldl (\ a i (a * 256 + s (k + i))) 0 ^n)
+   (tzp-to s i c) (#s <= i || s i = c ? i (tzp-to s (i + 1) c))
+   (tzp-alpha s i) (i < #s && (65 <= s i <= 90 || 97 <= s i <= 122) ? (tzp-alpha s (i + 1)) i)
+   (tzp-name s i)
+    (i < #s && s i = 60 ? (tzp-to s (i + 1) 62 @ e [(snip s (i + 1) e) (e + 1)])
+     (tzp-alpha s i @ e [(snip s i e) e]))
+   (tzp-num s i) (: (go j a) (j < #s && 48 <= s j <= 57 ? (go (j + 1) (a * 10 + s j - 48)) [a j]) (go i 0))
+   ; [+-]h[:m[:s]] -> [seconds next]
+   (tzp-hms s i)
+    (: sg (i < #s && s i = 45 ? -1 1)
+       j (i < #s && (s i = 45 || s i = 43) ? (i + 1) i)
+       h (tzp-num s j)
+       m (h 1 < #s && s (h 1) = 58 ? (tzp-num s (h 1 + 1)) [0 (h 1)])
+       z (m 1 < #s && s (m 1) = 58 ? (tzp-num s (m 1 + 1)) [0 (m 1)])
+       [(sg * (<h * 3600 + <m * 60 + <z)) (z 1)])
+   ; Mm.w.d, Jn or n, then /time (2:00 unsaid) -> [[kind a w d] seconds next]
+   (tzp-date s i)
+    (: k (? (i < #s && s i = 77) 'm (i < #s && s i = 74) 'j 'n)
+       a (tzp-num s (k = 'n ? i (i + 1)))
+       e (k = 'm ? (: w (tzp-num s (a 1 + 1)) d (tzp-num s (w 1 + 1)) [[k <a <w <d] (d 1)])
+          [[k <a 0 0] (a 1)])
+       t (e 1 < #s && s (e 1) = 47 ? (tzp-hms s (e 1 + 1)) [7200 (e 1)])
+       [<e <t (t 1)])
+   ; a posix TZ rule -> {'std 'so 'dst 'do 'r}, offsets east of utc; () when unreadable
+   (tzrule s)
+    (tzp-name s 0 @ a
+     (#<a < 1 || #s <= a 1 ? ()
+      (: o (tzp-hms s (a 1)) so (0 - <o) k (o 1)
+         (#s <= k ? {'std <a 'so so 'dst ()}
+          (: b (tzp-name s k)
+             p (b 1 < #s && s (b 1) != 44 ? (tzp-hms s (b 1) @ q [(0 - <q) (q 1)]) [(so + 3600) (b 1)])
+             rs (p 1 < #s && s (p 1) = 44 ? (snip s (p 1 + 1) #s) "M3.2.0,M11.1.0")
+             x (tzp-date rs 0) y (tzp-date rs (x 2 + 1))
+             {'std <a 'so so 'dst <b 'do <p 'r [x y]})))))
+   ; a rule date in year Y -> days since the epoch
+   (tzday r Y)
+    (: k <r n (r 1) w (r 2) d (r 3) j1 (epoch-days Y 1 1)
+       (k @ 'j (j1 + n - 1 + (59 < n && mdays Y 2 = 29 ? 1 0))
+            'n (j1 + n)
+            (: f (epoch-days Y n 1) d1 (f + (d - wday f + 7) % 7) dd (d1 + 7 * (w - 1))
+               (dd < f + mdays Y n ? dd (dd - 7)))))
+   (tzrule-at z t)
+    (!(z 'dst) ? [(z 'so) (z 'std)]
+     (: Y <(civil (tzday0 (t + z 'so)))
+        x <(z 'r) y (z 'r 1)
+        t1 (tzday <x Y * 86400 + x 1 - z 'so)
+        t2 (tzday <y Y * 86400 + y 1 - z 'do)
+        in (t1 < t2 ? (t1 <= t && t < t2) !(t2 <= t && t < t1))
+        (in ? [(z 'do) (z 'dst)] [(z 'so) (z 'std)])))
+   ; TZif, the 64-bit block when there is one -> {'ts 'ix 'ty 'rp} or ()
+   (tzif s)
+    (!(44 <= #s && snip s 0 4 = "TZif") ? ()
+     (: (cnts b) (map (i \ tzu s (b + 20 + 4 * i) 4) ^6)     ; isut isstd leap time type char
+        c1 (cnts 0)
+        v1 (c1 3 * 5 + c1 4 * 6 + c1 5 + c1 2 * 8 + c1 1 + c1 0)
+        two (50 <= s 4 && 44 + v1 + 44 <= #s)
+        b (two ? (44 + v1) 0)
+        c (two ? (cnts b) c1)
+        w (two ? 8 4)
+        tc (c 3) yc (c 4) cc (c 5)
+        p0 (b + 44) p1 (p0 + w * tc) p2 (p1 + tc) p3 (p2 + 6 * yc)
+        (nul j) (p3 + cc <= j || s j = 0 ? j (nul (j + 1)))
+        ty (map (i \ (p2 + 6 * i @ q [(tzs s q 4) (snip s (p3 + s (q + 5)) (nul (p3 + s (q + 5))))])) ^yc)
+        pe (p3 + cc + c 2 * (w + 4) + c 1 + c 0)
+        (eol j) (#s <= j || s j = 10 ? j (eol (j + 1)))
+        ft (two && pe < #s && s pe = 10 ? (snip s (pe + 1) (eol (pe + 1))) "")
+        {'ts (map (i \ tzs s (p0 + w * i) w) ^tc)
+         'ix (map (i \ s (p1 + i)) ^tc)
+         'ty ty
+         'rp (0 < #ft ? (tzrule ft) ())}))
+   (tzif-at z t)
+    (: ts (z 'ts) tc #ts ty (z 'ty)
+       (go l i k) (? (atom? l) k (<l <= t) (go >l (i + 1) i) k)
+       k (go ts 0 -1)
+       (? (k = tc - 1 && tablet? (z 'rp)) (tzrule-at (z 'rp) t)
+          (k < 0) (two? ty ? <ty [0 "UTC"])
+          (ty (z 'ix k))))
+   tz-utc (t \ [0 "UTC"])
+   (tz-zone _)
+    (getenv "TZ" @ e
+     (string? e && #e = 0 ? tz-utc
+      (: nm (? (string? e && e 0 = 58) (snip e 1 #e) (string? e) e "")
+         p (? (#nm = 0) "/etc/localtime" (nm 0 = 47) nm ("/usr/share/zoneinfo/" + nm))
+         r (uread p)
+         z (two? r ? (tzif <>r))
+         ru (? (tablet? z) () (0 < #nm) (tzrule nm) ())
+         (? (tablet? z) (tzif-at z)
+            (tablet? ru) (tzrule-at ru)
+            tz-utc))))
+   (tz-local zf s) (s + <(zf s))         ; utc seconds -> the zone's own, for civil
+
    ; -- ls. uopt keeps presence and not order, so where GNU lets the last format flag win
    ; these rank: -l, then -1, -x, -C; none spelled is columns on a terminal, a name a line
-   ; into a pipe. the long row's clock is UTC (no timezone database here). colour goes
+   ; into a pipe. the long row's clock is the zone's. colour goes
    ; only onto a terminal unless --color says otherwise
    uls-opts (chars "aACcdFghiLlnoprRsStux1" + [1001])
    ; GNU's six months is 31556952/2, the average Gregorian year halved, not 180 days
-   (uls-when s now)
-    (: ymd (civil (s // 86400)) secs (s % 86400)
+   (uls-when s now zf)
+    (: l (tz-local zf s) days (tzday0 l) ymd (civil days) secs (l - 86400 * days)
        mo (mon3 (<>ymd - 1))
        d (upad 2 (show <>>ymd))
        ((now - 15778476 <= s) && (s <= now) ?
@@ -156,7 +252,7 @@
       (readlink p @ t (string? t ? (n + " -> " + t) n))
       n))
    ; the long row's columns as strings, an owner or group column () when -g or -o drops
-   ; it. o: the tablet of flags ls-main read, 'n 'g 'o 'h 'tf 'ind
+   ; it. o: the tablet of flags ls-main read, 'n 'g 'o 'h 'tf 'tz 'ind
    (uls-row p nm st now col? o)
     (: (id k f) (charm? (ust-at st k) ? (o 'n ? (show (st k)) (uidname f (st k))) "?")
        [(ust-perm (st 2))
@@ -164,7 +260,7 @@
         (o 'g ? () (id 4 "/etc/passwd"))
         (o 'o ? () (id 5 "/etc/group"))
         (o 'h ? (uhuman <st) (show <st))
-        (uls-when (o 'tf st // 1000000000) now)
+        (uls-when (o 'tf st // 1000000000) now (o 'tz))
         (uls-nom p nm (st 2) (col? ? (uls-hue p (st 2)) "") + (o 'ind st p))])
    ; -F's mark after a name (-p's the / alone), "" for none; a long row's link wears its
    ; target and not an @
@@ -230,7 +326,7 @@
        (tf st) (? (peep t 117 0) (ust-at st 9) (peep t 99 0) (ust-at st 10) (st 3))
        key (? (peep t 83 0) cap tm? tf ())
        F? (peep t 70 0) p? (peep t 112 0)
-       o' {'n (peep t 110 0) 'g (peep t 103 0) 'o (peep t 111 0) 'h h? 'tf tf
+       o' {'n (peep t 110 0) 'g (peep t 103 0) 'o (peep t 111 0) 'h h? 'tf tf 'tz (l? ? (tz-zone 0) tz-utc)
           ; a long row's link wears, under -F, the mark of what it names
           'ind (st \ p \ (F? || p? ? (40960 = 61440 & st 2 ? (stat p @ q (F? && two? q ? (uls-mark F? q 0) ""))
                                       (uls-mark F? st 1)) ""))}
@@ -459,7 +555,7 @@
        rs (rf ? (stat rf))
        _ (!rf || two? rs ? () (udie 1 ("touch: cannot stat " + rf)))
        ms (? rf <>rs
-             dw (udate dw (clock 0) @ v (charm? v ? v (udie 1 ("touch: invalid date format '" + dw + "'"))))
+             dw (udate dw (clock 0) (tz-zone 0) @ v (charm? v ? v (udie 1 ("touch: invalid date format '" + dw + "'"))))
              ())
        (one q ok)
         (: there (two? (stat q))
@@ -750,13 +846,14 @@
            (((0 < b & 4 ? "r" "-") + (0 < b & 2 ? "w" "-"))
             + (!s ? (x ? "x" "-") (x ? ch (string (ch 0 - 32))))))
        (ust-kindc m + (tri 6 2048 "s" + (tri 3 1024 "s" + tri 0 512 "t"))))
-   (ustamp ns)                         ; %y: 2026-08-17 13:32:41.073610912 +0000
+   (ustamp zf ns)                      ; %y: 2026-08-17 13:32:41.073610912 +0000
     (: s (ns // 1000000000) frac (ns % 1000000000)
-       ymd (civil (s // 86400)) secs (s % 86400)
+       off <(zf s) a (abs off) l (s + off)
+       days (tzday0 l) ymd (civil days) secs (l - 86400 * days)
        (p2 v) (zpad 2 (show v))
        (((show <ymd + "-" + p2 <>ymd + "-" + p2 <>>ymd) + " ")
         + ((p2 (secs // 3600) + ":" + p2 ((secs % 3600) // 60) + ":" + p2 (secs % 60))
-           + ("." + zpad 9 (show frac) + " +0000"))))
+           + ("." + zpad 9 (show frac) + (off < 0 ? " -" " +") + p2 (a // 3600) + p2 (a % 3600 // 60)))))
    ; -c does not read escapes and adds a newline; --printf reads them and adds none (GNU's
    ; split, the only way a format carries a literal backslash)
    (ust-expand fmt p st esc? L?)
@@ -770,7 +867,8 @@
      (num v) (charm? v ? (show v) "?")
      (hex v) (charm? v ? (radix v 16) "?")
      (secs v) (charm? v ? (show (v // 1000000000)) "?")
-     (when v) (charm? v ? (ustamp v) "?")
+     zf (tz-zone 0)
+     (when v) (charm? v ? (ustamp zf v) "?")
      (go k) (n <= k ? (slurp o) (fmt k @ c (?- (go (k + 2))
     (esc? && c = 92 && k + 1 < n)
      (fmt (k + 1) @ d
@@ -801,7 +899,7 @@
       122 (say o (when cts))
       ; birth is statx's own call, asked only where spelled; none kept answers - and 0, as GNU
       87 (say o (birth p L? @ b (charm? b ? (secs b) "0")))
-      119 (say o (birth p L? @ b (charm? b ? (ustamp b) "-")))
+      119 (say o (birth p L? @ b (charm? b ? (ustamp zf b) "-")))
       100 (say o (num dev))
       68 (say o (hex dev))
       114 (say o (num rdev))
@@ -839,11 +937,12 @@
        _ (line ("Access: (" + zpad 4 (radix (md & 4095) 8) + "/" + ust-perm md
                 + ")  Uid: (" + idcol (ust-at st 4) "/etc/passwd"
                 + ")   Gid: (" + idcol (ust-at st 5) "/etc/group" + ")"))
-       _ (line ("Access: " + ustamp (ust-at st 9)))
-       _ (line ("Modify: " + ustamp ns))
-       _ (line ("Change: " + ustamp (ust-at st 10)))
+       zf (tz-zone 0)
+       _ (line ("Access: " + ustamp zf (ust-at st 9)))
+       _ (line ("Modify: " + ustamp zf ns))
+       _ (line ("Change: " + ustamp zf (ust-at st 10)))
        b (birth p L?)
-       (line (" Birth: " + (charm? b ? (ustamp b) "-"))))
+       (line (" Birth: " + (charm? b ? (ustamp zf b) "-"))))
    ; -f: the filesystem a path is on, statfs's tuple through its own format (%n %i %l %t
    ; %T %s %S %b %f %a %c %d); a - and a width pad a field
    ufs-face "    ID: %-8i Namelen: %-7l Type: %T\nBlock size: %-10s Fundamental block size: %S\nBlocks: Total: %-10b Free: %-10f Available: %a\nInodes: Total: %-10c Free: %d\n"
@@ -1056,6 +1155,7 @@
                     ("-t" || "-x") (val a (<a = "-t" ? 't 'x) fs)
                     ("-T" || "--print-type") (pin t 'T 1, fl >a fs)
                     ("-H" || "--si") (pin t 'h 'si, fl >a fs)
+                    "--portability" (pin t 'P 1, fl >a fs)
                     ("-t" + v) (pin t 't (v . t 't), fl >a fs)
                     ("-x" + v) (pin t 'x (v . t 'x), fl >a fs)
                     ("--type=" + (v && 0 < #v)) (pin t 't (v . t 't), fl >a fs)
@@ -1067,13 +1167,14 @@
                      72 (pin t 'h 'si, cl (k + 1))
                      105 (pin t 'i 1, cl (k + 1))
                      97 (pin t 'a 1, cl (k + 1))
-                     107 (cl (k + 1))   ; -k is the default, and -P names this very face
-                     80 (cl (k + 1))    ; (posix's, and the only one laid out here)
+                     107 (cl (k + 1))   ; -k is the default
+                     80 (pin t 'P 1, cl (k + 1))   ; posix's header, where -h and -i lay none
                      c (udie 2 $ "df: unknown option -" + string c))))))
        fs (fl as ())
        h? (t 'h) i? (t 'i) a? (t 'a) T? (t 'T)
        hdr0 (? i? '("Filesystem" "Inodes" "IUsed" "IFree" "IUse%" "Mounted on")
                h? '("Filesystem" "Size" "Used" "Avail" "Use%" "Mounted on")
+               (t 'P) '("Filesystem" "1024-blocks" "Used" "Available" "Capacity" "Mounted on")
                '("Filesystem" "1K-blocks" "Used" "Available" "Use%" "Mounted on"))
        ; -T's column rides second
        (typed ty r) (T? ? (<r . ty . >r) r)

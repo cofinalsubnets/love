@@ -145,13 +145,26 @@
        (? (0 < n && n <= 4 && oct? 0) (uoct m | (dir? ? (cur & 3072) 0)) (0 < n) (clauses 0 cur) ()))
    ; -- a date as GNU's -d reads the common spellings -> ms since the epoch, or () --
    ; absolute and relative items stack; a date alone is its midnight, a time alone today's,
-   ; all UTC. a weekday rides a date (date's own output reads back) and alone is refused
+   ; read in the zone zf, utc seconds -> [seconds-east ..], unless one is spelled. a weekday
+   ; rides a date (date's own output reads back) and alone is refused
    (uint w) (: n #w sg (0 < n && (w 0 = 43 || w 0 = 45) ? 1 0) d (snip w sg n)
                (udigs? d ? (sg && w 0 = 45 ? (0 - unum d) (unum d))))
    ; figures and nothing else, at least one
    (udigs? s) (0 < #s && all digit? (chars s))
-   (udate s now)
+   ; a wall clock ms -> the moment it names, or () where the clock skips it. told twice, the
+   ; first guess settles it, as glibc's does; so, an offset in force, is tried first, and then
+   ; a skipped time slides past the gap
+   (ulocal zf l so)
+    (: (off t) (1000 * <(zf (t // 1000)))
+       (fits o) (off (l - o) = o)
+       a (off l) b (off (l - a))
+       (? (charm? so && fits so) (l - so)
+          (fits a) (l - a)
+          (fits b) (l - b)
+          (charm? so) (l - min a b)))
+   (udate s now zf)
     (: day 86400000
+       here (now + 1000 * <(zf (now // 1000)))     ; now, on the zone's wall clock
        units {"sec" 1000 "second" 1000 "min" 60000 "minute" 60000 "hour" 3600000 "day" day
               "week" (7 * day) "fortnight" (14 * day) "month" 'm "year" 'y}
        (unit w) (units w @ v (? v v (w @ (s + "s") (units s) ())))
@@ -162,22 +175,24 @@
                      (0 <= k && k % 3 = 0 && (#w = 3 || starts? (lower (wdl (k // 3))) w)))
        (isod w) (usplit 45 w @ p (#p = 3 && #(<p) = 4 ? (ymd <p <>p <>>p)))
        (usd w) (usplit 47 w @ p (#p = 3 ? (ymd <p <>p <>>p @ v (v ? [(v 2) <v (v 1)]))))
-       ; HH:MM[:SS] with a zone glued on (Z, +HHMM) -> [h m s off-ms] | ()
+       ; HH:MM[:SS] with a zone glued on (Z, +HHMM) -> [h m s off-ms | () for none] | ()
        (zone w) (w = "z" || w = "utc" || w = "gmt" ? 0
                  (#w @ n ((n = 5 || n = 6) && (w 0 = 43 || w 0 = 45) ?
                             (replace (snip w 1 n) ":" "" @ d (#d = 4 && uint d ? (60000 * (60 * uint (snip d 0 2) + uint (snip d 2 4)) @ v
                                                                                     (w 0 = 45 ? (0 - v) v)))))))
        (hms w) (: k (ends? w "z" ? (#w - 1) ((: (g i) (? (#w <= i) -1 (w i = 43 || w i = 45) i (g (i + 1)))) 0))
-                  t (0 < k ? (snip w 0 k) w) z (0 < k ? (zone (snip w k #w)) 0)
+                  t (0 < k ? (snip w 0 k) w) z (0 < k ? (zone (snip w k #w)))
                   p (usplit 58 t)
-                  (!(charm? z) || #p < 2 || 3 < #p ? ()
+                  (0 < k && !(charm? z) || #p < 2 || 3 < #p ? ()
                    (: h (uint <p) m (uint <>p) sc (#p = 3 ? (uint (p 2)) 0)
                       (charm? h && charm? m && charm? sc && 0 <= h < 24 && 0 <= m < 60 && 0 <= sc < 61 ? [h m sc z]))))
        ; the words, a date and its time split at a T
        ws (foldl (\ l w (w @ ((d && 0 < #d && isod d) + "t" + tm) (l + [d tm]) (l + [w])))
                  () (words (lower (replace s "," " "))))
-       st {'d () 't () 'tz () 'at () 'ms 0 'mo 0 'last () 'ok 1 'wd 0 'ydef 0}
-       (rel q k) ((? (k = 'm) (pin st 'mo (st 'mo + q)) (k = 'y) (pin st 'mo (st 'mo + 12 * q)) (pin st 'ms (st 'ms + q * k))) @ v
+       st {'d () 't () 'at () 'ms 0 'dy 0 'mo 0 'last () 'ok 1 'wd 0 'ydef 0}
+       (zoned _) (two? (st 't) && charm? (st 't 3))
+       (rel q k) ((? (k = 'm) (pin st 'mo (st 'mo + q)) (k = 'y) (pin st 'mo (st 'mo + 12 * q))
+                        (k % day = 0) (pin st 'dy (st 'dy + q * k)) (pin st 'ms (st 'ms + q * k))) @ v
                     (pin st 'last [q k]))
        (go l)
         (atom? l ? 0
@@ -191,12 +206,12 @@
                (wkday? w) (pin st 'wd 1, go >l)
                (st 'ydef && charm? iv && !u && 999 < iv) (st 'd @ d (pins st 'd [iv (d 1) (d 2)] 'ydef 0, go >l))
                ; a signed number just after a time is its zone, as GNU reads it: +1, +0130
-               (two? (st 't) && !(st 'tz) && (w 0 = 43 || w 0 = 45) && charm? iv)
+               (two? (st 't) && !(zoned 0) && (w 0 = 43 || w 0 = 45) && charm? iv)
                 (: dg (#w - 1) a (iv < 0 ? (0 - iv) iv)
                    hm (? (dg <= 2) [a 0] (dg <= 4) [(a // 100) (a % 100)] ())
                    (two? hm && <hm <= 24 && <>hm < 60 ?
                       (: t (st 't) off (60000 * (60 * <hm + <>hm))
-                         (pins st 't [<t <>t (t 2) (iv < 0 ? (0 - off) off)] 'tz 1, go >l))
+                         (pin st 't [<t <>t (t 2) (iv < 0 ? (0 - off) off)], go >l))
                       (pin st 'ok 0)))
                ((w = "next" || w = "last") && u) (rel (w = "next" ? 1 -1) u, go >>l)
                (unit w) (rel 1 (unit w), go >l)
@@ -205,27 +220,37 @@
                (usd w) (pin st 'd (usd w), go >l)
                (two? (hms w)) (pin st 't (hms w), go >l)              ; two?: midnight is [0 0 0 0], which sums false
                (two? (st 't) && charm? (zone w)) (st 't @ t
-                                             (pins st 't [<t <>t (t 2) (zone w)] 'tz 1, go >l))
+                                             (pin st 't [<t <>t (t 2) (zone w)], go >l))
                (mon w)
                 (: a (n2 ? (uint n2)) b (two? >>l ? (uint <>>l))
                    (? (charm? a && charm? b) (pin st 'd [(31 < a ? a b) (mon w) (31 < a ? b a)], go >>>l)
-                      (charm? a) (<(civil (now // day)) @ y
+                      (charm? a) (<(civil (here // day)) @ y
                                     (pins st 'd [y (mon w) a] 'ydef 1, go >>l))
                       (pin st 'ok 0)))
                (charm? iv && two? l && mon n2)
                 ((two? >>l ? (uint <>>l)) @ y
-                   (pin st 'd [(charm? y ? y <(civil (now // day))) (mon n2) iv], go (charm? y ? >>>l >>l)))
+                   (pin st 'd [(charm? y ? y <(civil (here // day))) (mon n2) iv], go (charm? y ? >>>l >>l)))
                (pin st 'ok 0, 0))))
        _ (go ws)
        t (st 't) d (st 'd)
-       (!(st 'ok) || atom? ws || st 'wd && !d ? ()
+       (!(st 'ok) || atom? ws || st 'wd && !d || charm? (st 'at) && two? >ws ? ()     ; @N stands alone
         ((charm? (st 'at) ? (st 'at)
-          (: c (civil (now // day))
+          (: c (civil (here // day))
              dd (d ? d c)
              mo (st 'mo) m0 (dd 1 - 1 + mo) y (<dd + m0 // 12 - (m0 < 0 && !(m0 % 12 = 0) ? 1 0))
              m ((m0 % 12 + 12) % 12 + 1)
-             tod (? (two? t) (1000 * (3600 * <t + 60 * t 1 + t 2) - t 3) d 0 (now % day))
-             (day * epoch-days y m (dd 2) + tod))) @ base
+             tod (? (two? t) (1000 * (3600 * <t + 60 * t 1 + t 2)) d 0 (here % day))
+             ; days and months move the wall clock, hours the moment after it. from now alone
+             ; the offset in force stays, as GNU's
+             wall (day * epoch-days y m (dd 2) + st 'dy + tod)
+             moved !(mo = 0 && st 'dy = 0)
+             named (two? d || two? t)
+             at (named ? (ulocal zf (day * epoch-days <dd (dd 1) (dd 2) + tod) ()) now)
+             (? (zoned 0) (wall - t 3)
+                !(charm? at) ()
+                (moved && !named) (wall - (here - now))
+                moved (ulocal zf wall (1000 * <(zf (at // 1000))))
+                at))) @ base
            (charm? base ? (base + st 'ms)))))
    ; -- backslash escapes, printf's and echo -e's --
    ; the escape whose letter is at s k -> (text next) | 'stop for \c. %b's and echo's

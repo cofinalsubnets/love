@@ -1802,16 +1802,10 @@
    ; -- paste: the delimiters cycle between the columns and start over each row; -s lays a
    ; whole file along one row --
    (paste-main as)
-    (: (fl a d s?)
-        (atom? a ? [d s? a]
-         (<a @ "-s" (fl >a d 1)
-               "-d" (two? >a ? (fl >>a (udels <>a) s?)
-                     (udie 2 "paste: -d wants a list"))
-               ("-d" + l) (fl >a (udels l) s?)
-               [d s? a]))
-       p (fl as '("\t") 0)
-       ds <p s? <>p
-       fs (ustray "paste" as <>>p @ r (two? r ? r '("-")))
+    (: fo (uflagsl "paste" as '(100) (chars "ds") {"delimiters" 100 "serial" 115})
+       t <fo d (uoptv t 100)
+       ds (string? d ? (udels d) '("\t")) s? (t 115)
+       fs (two? (fo 1) ? (fo 1) '("-"))
        (jn cells)
         (: o (jug 0)
            ; the list advances with the separator it spends, never with the cell:
@@ -1932,11 +1926,6 @@
            (lngo 0 (lines t))),
         0))
 
-   ; a word is -X and its value glued or the next word. ask a glued value by tally: a text
-   ; is no link, so `two?` reads it as absent
-   (uflag w)                            ; "-tx1" -> ("t" "x1"), a bare word -> ()
-    (#w @ n (1 < n && w 0 = 45 ? [(snip w 1 2) (snip w 2 n)]))
-
    ; -- join: a row is the key, then the first file's other fields, then the second's; a key
    ; repeated on either side makes the whole cross product. without -t, runs of blanks split
    ; and the output rides one space
@@ -2018,8 +2007,8 @@
         flush out, 0))
 
    ; -- od: the byte dump, GNU's columns to the space. -An drops the column and the closing
-   ; offset. one -t per run, the last winning: GNU's several-at-once lane re-widens every
-   ; column, a layout of its own
+   ; offset. each type given is a line under the offset, its columns padded out to the widest
+   ; type's; a z ends its line with the row's text
    uodnames '("nul" "soh" "stx" "etx" "eot" "enq" "ack" "bel" "bs" "ht" "nl" "vt"
               "ff" "cr" "so" "si" "dle" "dc1" "dc2" "dc3" "dc4" "nak" "syn" "etb"
               "can" "em" "sub" "esc" "fs" "gs" "rs" "us" "sp")
@@ -2028,48 +2017,55 @@
    (uodesc c)                          ; -tc's escape; anything else is three octal
     (c @ 0 "\\0" 7 "\\a" 8 "\\b" 9 "\\t" 10 "\\n" 11 "\\v" 12 "\\f" 13 "\\r"
      (31 < c < 127 ? (string c) (zpad 3 (radix c 8))))
-   (uodtype s)                         ; a -t word -> (kind size width) | ()
-    (: k (0 < #s ? (s 0) 0)
-       z (1 < #s ? (uatoi (snip s 1 #s)) 0)
-       (k @ 99 '(c 1 3)
-            97 '(a 1 3)
-          120 (z @ 1 '(x 1 2) 4 '(x 4 8) 2 '(x 2 4) 0 '(x 2 4))
-          111 (z @ 1 '(o 1 3) 4 '(o 4 11) 2 '(o 2 6) 0 '(o 2 6))
-          100 (z @ 1 '(d 1 4) 4 '(d 4 11) 2 '(d 2 6) 0 '(d 2 6))
-          117 (z @ 1 '(u 1 3) 4 '(u 4 10) 2 '(u 2 5) 0 '(u 2 5))))
+   (uodtypes s)                        ; a -t word -> ((kind size width z?)..) | ()
+    (: n #s
+       (at k) (k < n ? (s k) 0)
+       ; the size at k, digits or C S I L, an int where none -> (size next)
+       (size k) (: (go j v) (48 <= at j <= 57 ? (go (j + 1) (v * 10 + at j - 48)) [v j])
+                   (at k @ 67 [1 (k + 1)] 83 [2 (k + 1)] 73 [4 (k + 1)] 76 [8 (k + 1)]
+                    (go k 0 @ r (r 1 = k ? [4 k] r))))
+       (wide k z) (z @ 1 k 2 (k + 1) 4 (k + 2) 8 (k + 3) ())
+       (go k acc)
+        (n <= k ? (rev acc)
+         (: c (at k)
+            z (c = 97 || c = 99 ? [1 (k + 1)] (size (k + 1)))
+            i (wide 0 <z)
+            y (charm? i && (c @ 97 ['a 3] 99 ['c 3] 100 ['d ('(4 6 11 20) i)] 111 ['o ('(3 6 11 22) i)]
+                                117 ['u ('(3 5 10 20) i)] 120 ['x ('(2 4 8 16) i)] ()))
+            txt (at (z 1) = 122)
+            (two? y ? (go (z 1 + txt) ([<y <z <>y txt] . acc)))))
+       (go 0 ()))
    (od-main as)
-    (: t {'ad 111 'ty '(o 2 6) 'lim () 'skip 0 'v 0}
+    (: t {'ad 111 'ty () 'lim () 'skip 0 'v 0}
+       (add s) (uodtypes s @ y (two? y ? (pin t 'ty (t 'ty + y)) (udie 2 ("od: unknown type " + s))))
+       shorts {99 "c" 97 "a" 98 "o1" 120 "x2" 111 "o2" 100 "u2" 115 "d2" 105 "d4" 108 "d8"}
        (fl a fs)
         (atom? a ? (rev fs)
          (: w <a
-            o (uflag w)
-            k (o ? <o)
-            glue (o ? <>o "")
-            takes (o ? (elem k '("A" "t" "N" "j")) 0)
-            got (0 < tally glue ? glue (two? >a ? <>a))
-            rest (0 < tally glue ? >a (two? >a ? >>a >a))
-            short (o ? (k @ "c" (uodtype "c") "a" (uodtype "a")
-                          "b" (uodtype "o1") "x" (uodtype "x2")
-                          "o" (uodtype "o2") "d" (uodtype "u2")
-                          "s" (uodtype "d2") "i" (uodtype "d4")))
-            (? takes
-               (!(string? got) ? (udie 2 ("od: " + w + " wants a value"))
-                ((k @ "A" (pin t 'ad (got 0))
-                      "N" (pin t 'lim (usize got))
-                      "j" (pin t 'skip (usize got))
-                      (uodtype got @ y
-                       (y ? (pin t 'ty y) (udie 2 ("od: unknown type " + got))))),
-                 fl rest fs))
-               !o (fl >a (w . fs))
-               short (pin t 'ty short, fl >a fs)
-               (k = "v") (pin t 'v 1, fl >a fs)
-               (udie 2 ("od: unknown option " + w)))))
+            ; the letters of one word from k on; one that takes a value ends it
+            (cl k)
+             (#w <= k ? (fl >a fs)
+              (: c (w k) glue? (k + 1 < #w)
+                 got (glue? ? (snip w (k + 1) #w) (two? >a ? <>a))
+                 (? (elem c "AtNj")
+                     (!(string? got) ? (udie 2 ("od: -" + string c + " wants a value"))
+                      ((c @ 65 (pin t 'ad (got 0))
+                            78 (pin t 'lim (usize got))
+                            106 (pin t 'skip (usize got))
+                            (add got)),
+                       fl (glue? ? >a >>a) fs))
+                    (shorts c) (add (shorts c), cl (k + 1))
+                    (c = 118) (pin t 'v 1, cl (k + 1))
+                    (udie 2 ("od: unknown option -" + string c)))))
+            (1 < #w && w 0 = 45 ? (cl 1) (fl >a (w . fs)))))
        fs (fl as ())
-       ad (peep t 'ad 111) ty (peep t 'ty '(o 2 6))
+       ad (peep t 'ad 111) tys (two? (t 'ty) ? (t 'ty) (uodtypes "o2"))
        lim (t 'lim) skip (peep t 'skip 0) v? (peep t 'v 0)
-       kd <ty sz <>ty wd <>>ty
-       byte? (kd = 'c || kd = 'a)
-       step (byte? ? 1 sz)
+       ; a line's width is the widest type's, and a narrower one spreads the rest over its columns
+       lw (foldl (m \ y \ max m ((y 2 + 1) * (16 // y 1))) 0 tys)
+       lays (map (y \ (: n (16 // y 1) pad (lw - (y 2 + 1) * n)
+                         [y (map (i \ y 2 + pad * (n - i) // n - pad * (n - i - 1) // n) ^n)])) tys)
+       indent (ad @ 110 "" 120 "      " "       ")
        ; the named operands are one stream, so the offsets run through; read a row at a time
        rd (urdb (f \ udie 1 ("od: cannot open " + f)) fs)
        ; the skip is read past, not indexed: a joined stream has no length to take
@@ -2083,20 +2079,23 @@
                      100 (zpad 7 (show k))
                      120 (zpad 6 (radix k 16))
                      (zpad 7 (radix k 8)))
-       (val blk k)                      ; the little-endian item at k, short reads zeroed
+       (val blk k sz)                   ; the little-endian item at k, short reads zeroed
         (: n #blk (foldl (\ acc i (acc + (k + i < n ? (blk (k + i)) 0) * (8 * i) 2)) 0 ^sz))
-       (cell blk k)
-        (kd @ 'c (upad 3 (uodesc (blk k)))
-              'a (upad 3 (uodname (blk k)))
-         (: raw (val blk k)
+       (cell kd sz wd blk k)
+        (kd @ 'c (uodesc (blk k))
+              'a (uodname (blk k))
+         (: raw (val blk k sz)
             v (kd = 'd && raw >= (8 * sz - 1) 2 ? (raw - ((8 * sz) 2)) raw)
             (kd @ 'x (zpad wd (radix v 16))
                   'o (zpad wd (radix v 8))
-                  (upad wd (show v)))))
-       (rowof blk cnt)
-        (: items (byte? ? cnt (((cnt + sz) - 1) // sz))
+                  (show v))))
+       (rowof blk cnt lay)
+        (: y <lay ws <>lay sz (y 1) wd (y 2) n (16 // sz) gone ((16 - cnt) // sz)
            o (jug 0)
-           (each ^items (i \ (put o 32, say o (cell blk (i * step)))), slurp o))
+           (each ^((cnt + sz - 1) // sz) (i \ (put o 32, say o (upad (ws i) (cell <y sz wd blk (i * sz))))),
+            y 3 ? (say o (upad (gone * (wd + 1) + (lw - (wd + 1) * n) * gone // n) ""), say o "  >",
+                   each ^cnt (i \ put o (blk i @ c (32 <= c < 127 ? c 46))), say o "<") 0,
+            slurp o))
        ; left is -1 for no -N; the walk answers the byte count, for the closing offset
        (walk k left prev star)
         (left = 0 ? k
@@ -2107,7 +2106,9 @@
                ((!v? && cnt = 16) && blk = prev)
                 (star ? () (say out "*", put out 10),
                  walk (k + cnt) left2 blk 1)
-               (say out (adr (skip + k)), say out (rowof blk cnt), put out 10,
+               (say out (adr (skip + k)),
+                foldl (_ \ l \ (say out (rowof blk cnt l), put out 10, 0)) 0 [<lays],
+                each >lays (l \ (say out indent, say out (rowof blk cnt l), put out 10)),
                 walk (k + cnt) left2 blk 0))))
        nb (walk 0 (charm? lim ? lim -1) () 0)
        (ad = 110 ? () (say out (adr (skip + nb)), put out 10),

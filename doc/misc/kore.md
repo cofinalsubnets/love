@@ -263,7 +263,7 @@ no name for are kept as the terminal has them).
   the state back after setting it and says when the terminal refused part of it (a pty takes
   no parity). There is one speed: `ispeed` and `ospeed` both set it.
 * `who`, `users` and `logname` read the host's file in its own shape: glibc's 384-byte records,
-  netbsd's 520-byte utmpx, freebsd's packed big-endian futx. GNU's columns and flags, in UTC.
+  netbsd's 520-byte utmpx, freebsd's packed big-endian futx. GNU's columns and flags, in the zone.
   A user record counts only while its process lives, as GNU's check does. `logname` is linux's
   loginuid where there is one, else the record holding stdin's terminal (matched by device, so
   no ttyname). kore writes no utmp; on a system with none these say so.
@@ -342,8 +342,9 @@ walks several at once. Three things are worth knowing:
   the separator it spends — never with the cell, since the first cell spends none.
 * **join is a relational join**: a key repeated on either side makes the whole cross product,
   file-1-outer. `-o`, `-e` and `-i` are out of dialect (an output template is its own language).
-* **od takes ONE -t per run**, the last given winning. GNU's several-at-once lane re-widens every
-  column to the widest type in the set, which is a whole layout of its own and not another row.
+* **od lays each type given as a line of its own** under the offset, `-c`, `-x` and `-t` adding up
+  in order. The widest type sets the line's width and a narrower one spreads the rest over its
+  columns, GNU's way; a `z` ends its line with the row's text. The floats (`f`) are not here.
 
 ## the checksums (src/apps/kore/sum.l)
 
@@ -438,7 +439,7 @@ rather than as an error.
 * **`uptime`'s `N users`** is the host's utmp read as `who` reads it: the user records
   whose process is still there. procps asks systemd-logind instead where it can, so the
   two can differ on a desktop. With no utmp the field is left out, never a made-up 0.
-  The time of day is UTC, for the reason the clock section gives.
+  The time of day is the zone's.
 * **the by-name four** match the COMM, which the kernel caps at fifteen charms; `pgrep -f`
   asks the cmdline instead, where a long name survives, and `-x` wants the whole of it.
   `pgrep`/`pkill` never match themselves. The signal spelling (`-9`, `-TERM`) is `kill`'s
@@ -451,10 +452,14 @@ rather than as an error.
 
 ## the clock (src/apps/kore/proc.l)
 
-**UTC and only UTC.** There is no tz database in this tree, so localtime IS gmtime — the same
-call moonlibc made, for the same reason. `date -u` is taken and changes nothing. `-d @SECONDS` and
-`-r FILE` name a moment other than now, which is also the only thing that makes the tool gateable
-against GNU at all; the gate runs the oracle under `TZ=UTC`. The calendar itself is Hinnant's
+`date` prints in the zone TZ names, else /etc/localtime: a TZif file, or a posix rule; `-u`, an
+empty TZ or nothing readable is UTC. `-d` reads its date in that zone too, as `touch -d` does,
+unless a zone is spelled (`Z`, `+0200`) or it is `@SECONDS`. Days and months move the wall clock,
+hours the moment; a time the clock skips is refused, and one it tells twice is the one glibc
+picks. One known difference: with a spelled zone and days to add, GNU's sum can shift where the
+*local* clock changes, ours does not. The zone is read once a run (fs.l's `tz-zone`), and every
+other local time stands on it: `ls -l`, `stat`, `ps`, `top`, `uptime`, `who`, `pinky`, `cal`,
+`watch`, `ts` and `tar tv`. The calendar itself is Hinnant's
 exact integer civil-from-days in core.l (`ucivil`/`udays`, lawed by the round trip), which stat's
 `%y` reads too.
 
@@ -899,7 +904,7 @@ flag, and ed's `-x` and `-r`.
 ## not built
 
 Polish, as need arises: printf's `%a`, uniq -d/-u, cut -b, echo -e, seq over
-gems, sed y/N and the hold space, join -o, od with several -t at once, date's spellings past
+gems, sed y/N and the hold space, join -o, od's `-t f` and `-w`, date's spellings past
 `@SECONDS`, the checksums' `-b`/`--tag` output modes and `-c`'s `--quiet`/`--status` (a `-c`
 list written either way still READS here).
 Left out of the coreutils batch deliberately: `fmt` `pr` `csplit` `ptx` `numfmt` (each its own
