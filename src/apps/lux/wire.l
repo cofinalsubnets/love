@@ -38,9 +38,14 @@
    ; --- reply/event demux: byte0 0 error, 1 reply, >=2 event. x-reply stashes
    ;     events in evq, by socket, while it waits; x-next drains its socket's first ---
    evq {}
+   ; the core requests that are answered. an error (its request's opcode at byte 10) ends the wait
+   ; only from one of these or an extension: a late one from any other is an event, and taking it
+   ; for the answer would leave every later reply one behind
+   x-asks '(3 14 15 16 17 20 21 23 26 31 38 39 40 43 44 47 48 49 50 52 73 83 84 85 86 87 91 92 97 98 99
+            101 103 106 108 110 116 117 118 119)
    (x-reply s) (x-rbytes s 32 @ pkt
-                (<pkt = 1 || (127 & <pkt) = 0 ? pkt                              ; an error answers the wait too (a dead window
-                 (pin evq s (peep evq s () + [pkt]), x-reply s)))                        ; must not hang the wm)
+                (<pkt = 1 || <pkt = -1 || (<pkt = 0 && (127 < pkt 10 || any (= (pkt 10)) x-asks)) ? pkt   ; -1 at eof
+                 (pin evq s (peep evq s () + [pkt]), x-reply s)))
 
    ; --- connect + setup -> the screen record | (). auth is () or the
    ;     mit-magic-cookie-1 (name data) ---
@@ -179,11 +184,11 @@
            [(hdr 26) (hdr 27)])))
    (x-manageable? s win) (x-attrs s win @ a (<a = 2 && <>a = 0))
 
-   ; --- become the wm: 1 = we hold it, 0 = another wm (the Access error answers the
-   ;     intern wait, so refusal reads as the intern's ()) ---
+   ; --- become the wm: 1 = we hold it, 0 = another wm, whose Access error (code 10) the intern's
+   ;     round trip has queued ---
    (x-redirect s root)                                                           ; substructure redirect+notify, and root StructureNotify
     (x-cwa-events s root 1703936,                                                ; (randr reshapes it)
-     x-intern s "WM_STATE" ? 1 0)
+     x-intern s "WM_STATE" && !(any (p \ <p = 0 && p 1 = 10 && p 10 = 2) (peep evq s ())) ? 1 0)
 
    ; --- RandR 1.5: the monitors are the screens ---
    (i16 l off) (u16 l off @ v (v < 32768 ? v (v - 65536)))
