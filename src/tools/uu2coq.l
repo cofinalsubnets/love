@@ -1,58 +1,14 @@
 ; uu2coq: love's internal proof corpus (test/uu*.l), exported to Rocq.
-; loads uu's kernel (certifying every defn against its type), re-reads the files as data,
-; and translates each (defn/defq/defvc nm T t) in the MLTT fragment to Gallina. coqc re-checks
-; them in a second kernel. skips are counted.
+; reads the files uuexport.l certified as data, and translates each (defn/defq/defvc nm T t) in
+; the MLTT fragment to Gallina. coqc re-checks them in a second kernel. skips are counted.
 ; a def exports iff it is translatable and every global it mentions exports. the one `axm`,
 ; univalence, is postulated as a universe-polymorphic Axiom, so the tower above it exports too.
 ; a defind is an Inductive, whose nm_rect rocq lays as uu does. a defvcs run's obligations lay as
 ; one section: the binders they share once, each obligation a sealed lemma.
-; Run: out/love src/tools/uu2coq.l > test/proof/rocq/uugen.v   then  coqc test/proof/rocq/uugen.v
+; loaded by uuexport.l, which gives it uuforms; it writes uugen.v to stdout (test_uugen)
 
 (borrow 'posix)
-; the files below spell their laws `test`; here stdout is the artifact, so bind assert's:
-; silent on success, a false law stops the run
-(:: 'test (l \ (. 'assert l)))
-(: ; the texts vc.l lays: the build's out/uu, or $UUVC
-   uvd (getenv "UUVC" @ d ((string? d && 0 < #d ? d "out/uu") + "/"))
-   _ (load (open "test/uu.l" "r"))
-   _ (load (open "test/uuhom.l" "r"))
-   _ (load (open "test/uuhomgen.l" "r"))
-   _ (load (open "test/uuhomlaw.l" "r"))
-   _ (load (open "test/uuinf.l" "r"))
-   _ (load (open (uvd + "uuinfvc.l") "r"))
-   _ (load (open "test/uuzb.l" "r"))
-   _ (load (open (uvd + "uuzbvc.l") "r"))
-   _ (load (open "test/uumag.l" "r"))
-   _ (load (open (uvd + "uumagvc.l") "r"))
-   _ (load (open "test/uuzx.l" "r"))
-   _ (load (open (uvd + "uuzxvc.l") "r"))
-   _ (load (open "test/uusplgen.l" "r"))
-   _ (load (open "test/uuspllaw.l" "r"))
-   _ (load (open "test/uulay.l" "r"))
-   _ (load (open "test/uuel.l" "r"))
-   _ (load (open "test/uugc.l" "r"))
-   _ (load (open "test/uuind.l" "r"))
-   _ (load (open "test/proof/uu/patch.l" "r"))
-   _ (load (open "test/uuwm.l" "r"))
-   _ (load (open "test/uuwmlaw.l" "r"))
-   _ (load (open "test/uukind.l" "r"))
-   _ (load (open "test/uumx.l" "r"))
-   _ (load (open "test/uumxlaw.l" "r"))
-   _ (load (open "test/uuval.l" "r"))
-   _ (load (open "test/uuvalband.l" "r"))
-   _ (load (open "test/uuvallaw.l" "r"))
-   _ (load (open "test/uuenc.l" "r"))
-   _ (load (open "test/uuencmem.l" "r"))
-   _ (load (open "test/uuencli.l" "r"))
-   _ (load (open "test/proof/uu/pull.l" "r"))
-   _ (load (open "test/proof/uu/lin.l" "r"))
-   _ (load (open "test/proof/uu/gcsize.l" "r"))
-   _ (load (open "test/proof/uu/ring.l" "r"))
-   _ (load (open "test/proof/uu/spec.l" "r"))
-   _ (load (open "test/proof/uu/zbin.l" "r"))
-   _ (load (open (uvd + "uuspecgen.l") "r"))
-   _ (load (open "test/uukindlaw.l" "r"))          ; load + certify uu's corpus (populates GLOB)
-   bs (intern "\\")
+(: bs (intern "\\")
    sugar (cite 'uu 'sugar)
    vcs-of (cite 'uu 'vcs-of)
    (unq x) (two? x && <x = bs ? (x 1) x)   ; strip one ' (load shows quote as (\ ..))
@@ -91,14 +47,7 @@
                         (? (two? F && <F = 'test) (kids >F acc)
                            (deq? F || elq? F || axq? F) (entry F . acc) acc)))
                       (rev acc))
-   ents (gather (catmap (f \ reads (open f "r"))
-     ["test/uu.l" "test/uuind.l" "test/uuhom.l" "test/uuhomgen.l" "test/uuhomlaw.l" "test/uuinf.l"
-      (uvd + "uuinfvc.l") "test/uuzb.l" (uvd + "uuzbvc.l") "test/uumag.l" (uvd + "uumagvc.l") "test/uuzx.l"
-      (uvd + "uuzxvc.l") "test/uusplgen.l" "test/uuspllaw.l" "test/uulay.l" "test/uugc.l" "test/proof/uu/patch.l"
-      "test/uuwm.l" "test/uuwmlaw.l" "test/uukind.l" "test/uukindlaw.l" "test/uumx.l" "test/uumxlaw.l"
-      "test/uuval.l" "test/uuvalband.l" "test/uuvallaw.l" "test/uuenc.l" "test/uuencmem.l" "test/uuencli.l"
-      "test/proof/uu/pull.l" "test/proof/uu/lin.l" "test/proof/uu/gcsize.l" "test/proof/uu/ring.l"
-      "test/proof/uu/spec.l" "test/proof/uu/zbin.l" (uvd + "uuspecgen.l")]) ())
+   ents (gather uuforms ())
 
    ; a gathered def must be whole (a paren slip reads () as the term) and pinned (a partial
    ; defn is a truthy closure that pins nothing). `== ()`, not `!`: a term of 0 is legal.
@@ -328,4 +277,4 @@
               "Print Assumptions mul_comm_std.\n\n"
               "(* " (show #exports) " exported / " (show #ents) " corpus entries swept;\n"
               "   3 headline laws (add_comm, add_assoc, mul_comm) landed on Coq's Nat.* via the bridge *)\n"]))
-   (quit 0))
+   0)
