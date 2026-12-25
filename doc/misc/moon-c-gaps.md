@@ -97,7 +97,9 @@ target. Per target:
 
 `__CHAR_UNSIGNED__` tracks the char mooncc lays (`(char)200 < 0` is 0 on a64 and rv64, 1 on x64);
 `-funsigned-char`/`-fsigned-char` override it. `__STDC_NO_ATOMICS__` and `__STDC_NO_THREADS__` are
-defined everywhere, `__STDC_UTF_16__`/`__STDC_UTF_32__` too. `__STDC_NO_COMPLEX__` is avr's alone,
+defined everywhere, `__STDC_UTF_16__`/`__STDC_UTF_32__` too. `<threads.h>` is
+there all the same, less `thread_local`: a `_Thread_local` or `__thread` lays one plain object every
+thread shares, in silence, which the macro waits on. `__STDC_NO_COMPLEX__` is avr's alone,
 where `_Complex` refuses, and `__STDC_NO_VLA__` is nowhere: test/gate/moon.sh holds each to what
 compiles.
 
