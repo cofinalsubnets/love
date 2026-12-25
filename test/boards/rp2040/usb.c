@@ -2,7 +2,7 @@
 // half, at full speed and polled: usb_poll takes setup packets, bus resets and finished
 // buffers. endpoint 0 and the data endpoints move at most a packet a buffer, so a longer
 // transfer goes a packet at a time from the buffer-done path. under UCDC_ACM2 the second port
-// rides endpoints 4 and 5
+// rides endpoints 4 and 5, and under UCDC_DAP a cmsis-dap's two interfaces 6 and 7
 #include <stdint.h>
 #ifdef RP2350
 #include "../rp2350/rp2350.h"
@@ -12,7 +12,7 @@
 #define UCDC_VID 0x1209
 #define UCDC_PID 0x0001
 #ifndef UCDC_PRODUCT
-#define UCDC_PRODUCT "love swd probe"
+#define UCDC_PRODUCT "love swd probe CMSIS-DAP"   // a dap host finds the hid one by that word
 #endif
 static char serial[17];   // the chip's unique id in hex, set by usb_init
 #define UCDC_SERIAL serial
@@ -46,16 +46,21 @@ static char serial[17];   // the chip's unique id in hex, set by usb_init
 #define TXBUF  ((uint8_t *) (DPRAM + 0x1c0u))   // 2 in
 #define RX5BUF ((uint8_t *) (DPRAM + 0x280u))   // 5 out, after 3 in at 0x200 and 4 in at 0x240
 #define TX5BUF ((uint8_t *) (DPRAM + 0x2c0u))   // 5 in
+#define DAPRX(k) ((uint8_t *) (DPRAM + 0x300u + 0x80u * (k)))   // 6 and 7 out
+#define DAPTX(k) ((uint8_t *) (DPRAM + 0x340u + 0x80u * (k)))   // 6 and 7 in
 
 // the next data pid of each buffer (2 n + out), what endpoint 0 still owes in, and a bulk
 // endpoint's send in flight with its copy
-static uint32_t pid[12];
+static uint32_t pid[16];
 static uint8_t const *e0p;
 static uint32_t e0n, e0addr, e0want;
 struct tx { uint8_t b[ucdc_tx]; uint8_t const *p; uint32_t n, last, on; };
 static struct tx tx2;
 #ifdef UCDC_ACM2
 static struct tx tx5;
+#endif
+#ifdef UCDC_DAP
+static uint32_t dapon[2];   // a reply not yet taken
 #endif
 
 // AVAILABLE goes in a write of its own, a few clk_usb cycles after the rest
@@ -99,12 +104,18 @@ static void usbhw_open(void) {
   EP_CTRL(5, 0) = EP_ON | EP_INT1 | 2u << 26 | 0x2c0u;
   tx5.on = 0;
 #endif
-  for (uint32_t i = 2; i < 12; i++) pid[i] = 0;
+#ifdef UCDC_DAP
+  for (uint32_t k = 0; k < 2; k++) {
+    uint32_t const c = EP_ON | EP_INT1 | (k ? 2u : 3u) << 26;
+    EP_CTRL(6 + k, 1) = c | (0x300u + 0x80u * k), EP_CTRL(6 + k, 0) = c | (0x340u + 0x80u * k);
+    dapon[k] = 0; }
+#endif
+  for (uint32_t i = 2; i < 16; i++) pid[i] = 0;
   tx2.on = 0; }
 
 static void usbhw_clear_halt(uint32_t ep) {
   uint32_t const n = ep & 0x7Fu, out = !(ep & 0x80u);
-  if (2 <= n && n <= 5) pid[2u * n + out] = 0, BUF_CTRL(n, out) &= ~BC_STALL; }
+  if (2 <= n && n <= 7) pid[2u * n + out] = 0, BUF_CTRL(n, out) &= ~BC_STALL; }
 
 static void usbhw_rx_arm(void) { arm(2, 1, ucdc_pkt, 0); }
 
@@ -135,6 +146,15 @@ static int usbhw_uart_tx_busy(void) { usb_poll(); return (int) tx5.on; }
 static void usbhw_uart_tx(void const *src, uint32_t n) { txstart(&tx5, 5, TX5BUF, src, n); }
 #endif
 
+#ifdef UCDC_DAP
+static void usbhw_dap_rx_arm(uint32_t k) { arm(6 + k, 1, ucdc_pkt, 0); }
+static int usbhw_dap_tx_busy(uint32_t k) { return (int) dapon[k]; }
+static void usbhw_dap_tx(uint32_t k, void const *src, uint32_t n) {
+  for (uint32_t i = 0; i < n; i++) DAPTX(k)[i] = ((uint8_t const *) src)[i];
+  dapon[k] = 1;
+  arm(6 + k, 0, n, 0); }
+#endif
+
 static uint32_t usbhw_ms(void) { return clock_ms(); }
 
 static void usbhw_reboot(void) { rom_bootsel(); }
@@ -147,6 +167,9 @@ void usb_poll(void) {
     e0n = 0, e0addr = 0, e0want = 0, tx2.on = 0;
 #ifdef UCDC_ACM2
     tx5.on = 0;
+#endif
+#ifdef UCDC_DAP
+    dapon[0] = dapon[1] = 0;
 #endif
     ucdc_reset(); }
   if (s & ST_SETUP) {
@@ -171,7 +194,14 @@ void usb_poll(void) {
   if (b & 1u << 11) ucdc_uart_rx(RX5BUF, BUF_CTRL(5, 1) & 0x3FFu);   // 5 out
   if (b & 1u << 10) txdone(&tx5, 5, TX5BUF);                         // 5 in
 #endif
+#ifdef UCDC_DAP
+  for (uint32_t k = 0; k < 2; k++) {
+    if (b & 1u << (13 + 2 * k)) ucdc_dap_rx(k, DAPRX(k), BUF_CTRL(6 + k, 1) & 0x3FFu);
+    if (b & 1u << (12 + 2 * k)) dapon[k] = 0; }
+#endif
 }
+
+char const *usb_serial(void) { return serial; }
 
 // off the bus: the pullup let go, so the host sees the device leave, and the controller stopped
 void usb_off(void) { UREG(SIE_CTRL) = 0, UREG(MAIN_CTRL) = 0; }
