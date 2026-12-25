@@ -102,6 +102,23 @@
     (: _ (pin bs-ctr 0 0) h (bs-esc (bs-bump 0))
        (3 = h 2 && 1 = peep bs-ctr 0 0))))
 
+; --- the arg runs ahead of a body that writes what it reads, or reads what it writes: through a
+; fn by value (a pins), a tablet or a fn a param holds. either operand order of the body answers
+(: (ao-new _) (pins {} 'l 1)
+   (ao-r t) (t 'l @ r [r (pins t 'l 2 'k 3)])
+   (ao-l t) (t 'l @ r [(pins t 'l 2 'k 3) r])
+   (ao-ur u r) [r (u 'l)]
+   (ao-ul u r) [(u 'l) r]
+   (ao-fr f r) [r (f 0)]
+   (ao-fl f r) [(f 0) r]
+   (test
+    (1 = <(ao-r (ao-new 0)))
+    (1 = <>(ao-l (ao-new 0)))
+    (: t (ao-new 0) ([0 9] = ao-ur t (pin t 'l 9, 0)))
+    (: t (ao-new 0) ([9 0] = ao-ul t (pin t 'l 9, 0)))
+    (: t (ao-new 0) ([1 0] = ao-fr (_ \ (pin t 'l 9, 0)) (t 'l)))
+    (: t (ao-new 0) ([0 1] = ao-fl (_ \ (pin t 'l 9, 0)) (t 'l)))))
+
 ; --- read-once: an effectful arg read exactly once, unconditionally, substitutes;
 ; read many times it binds, under ? or \ it declines ---
 (: r1-c1 (cask 1) r1-c2 (cask 1)
