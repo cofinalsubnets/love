@@ -449,6 +449,9 @@
       (ok "\\b*a" "x*a") (no "\\b*a" "ab")                          ; BRE: a star after an edge is ink
       (ok "[\\b]" "b")
       (refind <>(rebre "b*") "abbc" 0 = '(1 0 0 ()))           ; leftmost, before longest
+      ; a nul is a character, in the pattern and the text
+      (refind <>(rebre "\0\\+$") "ab\0\0" 0 = '(1 2 4 ())) (refind <>(reere "[\0]b") "a\0b" 0 = '(1 1 3 ()))
+      (ok "a.b" "a\0b") (ok "a[^x]b" "a\0b") (no "a\0b" "ab") (no "a\\wb" "a\0b") (bad "[\0") (bad "\0\\")
       (refind <>(rebre "bb") "abbc" 0 = '(1 1 3 ()))
       (refind <>(rebre "b*") "abbc" 1 = '(1 1 3 ()))           ; greedy at its own start
       !(refind <>(rebre "zz") "abbc" 0)
@@ -932,7 +935,7 @@
       (lex-next lexw-t "ab12_x" 0 = [1 5]) (lex-next lexw-t "1.5." 0 = [2 3])
       (lex-next lexw-t "<<=" 0 = [3 3]) (lex-next lexw-t "/* * */x" 0 = [5 7])
       (lex-next lexw-t "/* *" 0 = [7 1])                   ; an open comment is no comment
-      ; a negated class takes a nul, as flex's does; regcomp's own sets never hold one
+      ; a negated class takes a nul, as flex's does
       (lex-next lexw-t "\0x" 0 = [7 1]) (lex-next lexw-t "/*\0*/" 0 = [5 5])
       (lexw-t 0 = 1) (lexw-wide 0 = 2)
       (lex-next lexw-wide "k123x" 0 = [124 4]) (lex-next lexw-wide "k259" 0 = [260 4])
