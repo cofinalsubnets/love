@@ -197,8 +197,58 @@
       _ (cmsg wr a-ic 3 0 0)                                                     ; our hide: iconify (the layout drops it)...
       _ (waitp "wr-minimized" (u \ 0 = mstr ()) 50)
       _ (must "wr-minimize-keeps" (known? ()))                                   ; ...counted too
-      _ (cmsg wr a-aw 0 0 0)                                                     ; a pager activates: restore
-      _ (waitp "wr-restored" (u \ 2 = mstr ()) 50)
+      ; a taskbar minimizes the active window and activates any other, so a minimized one is
+      ; neither active nor focused, and says it is hidden
+      a-hd (x-intern s "_NET_WM_STATE_HIDDEN")
+      a-ws (x-intern s "WM_STATE")
+      (hid? u) (any (= a-hd) (x-getprop-atoms s wr (x-intern s "_NET_WM_STATE")) && 3 = <(x-getprop-atoms s wr a-ws))
+      (act? u) (any (= wr) (x-getprop-atoms s root a-aw))
+      (seen? u) (2 = mstr () && !(hid? ()) && 1 = <(x-getprop-atoms s wr a-ws))
+      _ (waitp "wr-minimized-inactive" (u \ !(act? ())) 50)
+      _ (waitp "wr-minimized-hidden" (u \ hid? ()) 50)
+      _ (waitp "wr-minimized-unfocused" (u \ wr != getfocus ()) 50)
+      _ (cmsg wr a-ic 3 0 0)                                                     ; minimized twice, one activate still restores
+      _ (cmsg wr a-aw 0 0 0)
+      _ (waitp "wr-restored" (u \ seen? () && act? ()) 50)
+      _ (cmsg wr a-ic 3 0 0)
+      _ (waitp "wr-reminimized" (u \ 0 = mstr () && hid? ()) 50)
+      _ (mapr ())                                                                ; the client maps itself back
+      _ (waitp "wr-map-restores" (u \ seen? () && act? ()) 50)
+      _ (cmsg wr a-st 1 a-mv a-mh)                                               ; a float minimizes too, and comes back a float, its rect kept
+      _ (waitp "wr-floated" (u \ any (= a-mv) (x-getprop-atoms s wr a-st) && 600 < rgeo wr 2) 50)
+      fg (rgeo wr)
+      _ (cmsg wr a-ic 3 0 0)
+      _ (waitp "wr-float-minimized" (u \ 0 = mstr () && hid? () && !(act? ()) && wr != getfocus ()) 50)
+      _ (cmsg root a-cd 1 0 0, rest 300, cmsg root a-cd 0 0 0, rest 300)         ; away and back leaves it minimized
+      _ (must "wr-float-stays-minimized" (0 = mstr () && hid? ()))
+      _ (cmsg wr a-aw 0 0 0)
+      _ (waitp "wr-float-restored" (u \ seen? () && act? () && fg = rgeo wr && any (= a-mv) (x-getprop-atoms s wr a-st)) 50)
+      _ (cmsg wr a-st 0 a-mv a-mh)
+      _ (waitp "wr-sunk" (u \ !(any (= a-mv) (x-getprop-atoms s wr a-st))) 50)
+      wq (w1 + 40)                                                               ; the focused window closes over a minimized heir: the focus goes on to a shown one
+      _ (cmsg wr a-ic 3 0 0)
+      _ (waitp "wr-heir-minimized" (u \ hid? ()) 50)
+      _ (mkwin s wq root)
+      _ (waitp "wq-focused" (u \ wq = getfocus ()) 50)
+      _ (cmsg wr a-aw 0 0 0)
+      _ (waitp "wr-above" (u \ wr = getfocus ()) 50)
+      _ (cmsg wq a-aw 0 0 0)
+      _ (waitp "wq-above" (u \ wq = getfocus ()) 50)
+      _ (cmsg wr a-ic 3 0 0)
+      _ (waitp "wr-heir-hidden" (u \ hid? ()) 50)
+      _ (x-w8 s 4, x-w8 s 0, x-w16 s 2, x-w32 s wq, x-flush s)                   ; DestroyWindow
+      _ (waitp "wq-gone" (u \ !(any (= wq) (x-getprop-atoms s root a-li))) 50)
+      _ (waitp "wr-heir-skipped" (u \ (getfocus () @ f (f != wr && f != root && f != wq)) && !(act? ())) 50)
+      _ (cmsg wr a-aw 0 0 0)
+      _ (waitp "wr-heir-restored" (u \ seen? ()) 50)
+      _ (cmsg wr a-ic 3 0 0)
+      _ (waitp "wr-minimized-again" (u \ 0 = mstr () && hid? ()) 50)
+      _ (x-w8 s 25, x-w8 s 0, x-w16 s 11, x-w32 s root, x-w32 s 1572864,           ; withdrawn while minimized (ICCCM's synthetic unmap)..
+           x-w8 s 18, x-w8 s 0, x-w16 s 0, x-w32 s root, x-w32 s wr,
+           x-w32 s 0, x-w32 s 0, x-w32 s 0, x-w32 s 0, x-w32 s 0, x-flush s)
+      _ (waitp "wr-min-withdrawn" (u \ !(known? ())) 50)
+      _ (mapr ())                                                                ; ..and shown again, not born minimized
+      _ (waitp "wr-min-reshown" (u \ known? () && seen? ()) 50)
       _ (x-unmap s wr, x-flush s)                                                ; the rude hide: a raw client unmap, no synthetic --
       _ (waitp "wr-rude-evicts" (u \ !(known? ())) 50)                        ; an unowed real unmap is the withdraw
       _ (waitp "wr-rude-unstamped" (u \ ! (two? (x-getprop-atoms s wr (x-intern s "WM_STATE")))) 50)
