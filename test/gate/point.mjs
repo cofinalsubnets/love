@@ -1,6 +1,6 @@
 // test/gate/point.mjs -- the page's pointer and clipboard, asked without a page.
-// the machine boots a shell on a framebuffer console, and this side stands where the page
-// would: its pointer events go down the pointer lane as machine.js's pointlane lays them,
+// the machine boots a shell on a framebuffer console, a process this side starts as the page
+// would start it, and stands where the page would: its pointer events go down the pointer lane as machine.js's pointlane lays them,
 // its pastes down the paste lane, and what the console copies comes back as { copy }.
 // a drag selects a word, a double click another, a triple the line; a paste reaches the
 // shell with its control byte gone, and runs at the enter after it; the wheel moves the view a line-count the copy of
@@ -11,6 +11,7 @@ import { Worker } from 'node:worker_threads';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { ctl_n, ring_n, ring_at, shared_n } from '../../src/inle/wasm/cpu.mjs';
 import { pointlane, pastelane } from '../../src/inle/wasm/machine.js';
+import { procdied } from '../../src/inle/wasm/procbox.mjs';
 
 const [wasm, image, log] = process.argv.slice(2);
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -27,8 +28,22 @@ const point = (how, b, row, col) => lane(how, b, row * 16, col * 8);    // a cel
 let said = '';
 const copies = [];
 const cpu = new Worker(new URL('../../src/inle/wasm/cpu.mjs', import.meta.url));
+// a process the machine starts (the boot line's shell): a worker over the module, as inle.mjs runs one
+let module = null;
+const workers = new Map();
+const proc = ({ code, ...p }) => {
+  module ??= WebAssembly.compile(readFileSync(wasm));
+  (code ? WebAssembly.compile(code) : module).then((mod) => {
+    const w = new Worker(new URL('../../src/inle/wasm/proc.mjs', import.meta.url));
+    w.unref(), workers.set(p.pid, w);
+    w.on('exit', () => workers.get(p.pid) === w && workers.delete(p.pid));
+    w.on('error', () => procdied(p.box, ring));
+    w.postMessage({ module: mod, ring, ...p }); })
+  .catch(() => procdied(p.box, ring)); };
 cpu.on('message', (m) => {
-  if (m.serial !== undefined) said += m.serial;
+  if (m.proc) proc(m.proc);
+  else if (m.stop !== undefined) workers.get(m.stop)?.terminate();
+  else if (m.serial !== undefined) said += m.serial;
   else if (m.copy !== undefined) copies.push(m.copy);
   else if (m.fault) said += '\nfault: ' + m.fault; });
 const img = readFileSync(image);

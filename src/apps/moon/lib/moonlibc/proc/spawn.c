@@ -43,6 +43,7 @@ int posix_spawnattr_setsigdefault(posix_spawnattr_t *at, sigset_t const *s) { at
 int posix_spawnattr_getsigdefault(posix_spawnattr_t const *at, sigset_t *s) { *s = at->def; return 0; }
 int posix_spawnattr_setsigmask(posix_spawnattr_t *at, sigset_t const *s) { at->mask = *s; return 0; }
 int posix_spawnattr_getsigmask(posix_spawnattr_t const *at, sigset_t *s) { *s = at->mask; return 0; }
+int posix_spawnattr_tcsetpgrp_np(posix_spawnattr_t *at, int fd) { at->tcfd = fd; return 0; }
 
 static size_t sp_words(char *b, char *const *v) {   /* laid at b if b */
   size_t n = 0;
@@ -52,18 +53,26 @@ static size_t sp_words(char *b, char *const *v) {   /* laid at b if b */
     n += k; }
   return n; }
 
-/* the attributes go first, as the call's ops 3 (setsid) and 4 (setpgid); an open's tty is
-   claimed after it (op 5) as the child's own open would claim it */
+/* the attributes go first, as the call's ops 3 (setsid) and 4 (setpgid), then 7 (its group in
+   front of tcfd's terminal), 6 (a signal back to its default) and 8 (the mask, low and high
+   words); an open's tty is claimed after it (op 5) as the child's own open would claim it */
 static long sp_inle(char const *f, posix_spawn_file_actions_t const *fa, posix_spawnattr_t const *at,
                     char *const *av, char *const *ev) {
   int n = fa ? fa->n : 0, opened = 0, k = 0;
   short fl = at ? at->flags : 0;
   size_t fn = strlen(f) + 1, wn = fn + sp_words(NULL, av), en = sp_words(NULL, ev);
   char *w = malloc(wn), *e = malloc(en + 1);
-  int *op = malloc((size_t) (2 * n + 3) * 3 * sizeof *op), *tmp = malloc((size_t) (n + 1) * sizeof *tmp);
+  int *op = malloc((size_t) (2 * n + 68) * 3 * sizeof *op), *tmp = malloc((size_t) (n + 1) * sizeof *tmp);
   long r = w && e && op && tmp ? 0 : -ENOMEM;
   if (!r && fl & POSIX_SPAWN_SETSID) op[k++] = 3, op[k++] = 0, op[k++] = 0;
   if (!r && fl & POSIX_SPAWN_SETPGROUP) op[k++] = 4, op[k++] = 0, op[k++] = (int) at->pgroup;
+  if (!r && fl & POSIX_SPAWN_TCSETPGROUP) op[k++] = 7, op[k++] = at->tcfd, op[k++] = 0;
+  for (int s = 1; !r && fl & POSIX_SPAWN_SETSIGDEF && s < 65; s++)
+    if (sigismember(&at->def, s) == 1) op[k++] = 6, op[k++] = s, op[k++] = 0;
+  if (!r && fl & POSIX_SPAWN_SETSIGMASK) {
+    unsigned long long m = 0;
+    for (int s = 1; s < 65; s++) if (sigismember(&at->mask, s) == 1) m |= 1ull << (s - 1);
+    op[k++] = 8, op[k++] = (int) (unsigned) m, op[k++] = (int) (unsigned) (m >> 32); }
   for (int i = 0; !r && i < n; i++) {
     struct __spawn_act const *a = &fa->a[i];
     int src = a->src;
@@ -92,6 +101,11 @@ static int sp_go(pid_t *pid, char const *f, posix_spawn_file_actions_t const *fa
     short fl = at ? at->flags : 0;
     if (fl & POSIX_SPAWN_SETSID && setsid() < 0) _exit(127);
     if (fl & POSIX_SPAWN_SETPGROUP && setpgid(0, at->pgroup)) _exit(127);
+    if (fl & POSIX_SPAWN_TCSETPGROUP) {          /* from the background: SIGTTOU held off */
+      sigset_t t, o;
+      sigemptyset(&t), sigaddset(&t, SIGTTOU), sigprocmask(SIG_BLOCK, &t, &o);
+      if (tcsetpgrp(at->tcfd, getpgrp())) _exit(127);
+      sigprocmask(SIG_SETMASK, &o, NULL); }
     if (fl & POSIX_SPAWN_SETSIGMASK) sigprocmask(SIG_SETMASK, &at->mask, NULL);
     if (fl & POSIX_SPAWN_SETSIGDEF)
       for (int s = 1; s < 65; s++) if (sigismember(&at->def, s) == 1) signal(s, SIG_DFL);

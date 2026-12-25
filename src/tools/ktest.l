@@ -79,8 +79,8 @@
                     ; the pi's firmware leads the line with its own k=v words (~230 bytes): more here
                     ["-kernel" iso "-dtb" d "-append"
                      (join " " (map (k \ "bcm2709.k\(show k)=0x\(show (k * 1234567))") ^16)
-                      + " " + (env-of "KTEST_CORPUS" @ c (string? c ? c "test/kernel/all.l")))])
-            elf? (["-kernel" iso "-append" (env-of "KTEST_CORPUS" @ c (string? c ? c "test/kernel/all.l"))]
+                      + " " + (env-of "KTEST_CORPUS" @ c (string? c ? c "-l test/kernel/all.l")))])
+            elf? (["-kernel" iso "-append" (env-of "KTEST_CORPUS" @ c (string? c ? c "-l test/kernel/all.l"))]
                   + (env-of "KTEST_INITRD" @ f
                       (!(string? f) ? ()
                        mmio? ["-fw_cfg" ("name=opt/love/initrd,file=" + f)]
