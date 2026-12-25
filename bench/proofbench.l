@@ -19,17 +19,23 @@
    (pb-write p s) (: q (open p "w") (!(hot? q) ? (pb-die "cannot write \(p)") (say q s, close q)))
    (cat l) (foldl (+) "" l)
 
-   ; load order and gather order are uu2coq's: the exporters lay declarations in gather order
+   ; load order and gather order are uuexport.l's: the exporters lay declarations in gather order
    loads ["test/uu.l" "test/uuhom.l" "test/uuhomgen.l" "test/uuhomlaw.l" "test/uuinf.l" "out/uu/uuinfvc.l"
-          "test/uuzb.l" "out/uu/uuzbvc.l" "test/uuzx.l" "out/uu/uuzxvc.l" "test/uumag.l" "out/uu/uumagvc.l"
+          "test/uuzb.l" "out/uu/uuzbvc.l" "test/uumag.l" "out/uu/uumagvc.l" "test/uuzx.l" "out/uu/uuzxvc.l"
           "test/uusplgen.l" "test/uuspllaw.l" "test/uulay.l" "test/uuel.l" "test/uugc.l" "test/uuind.l"
-          "test/proof/uu/patch.l" "test/uuwm.l" "test/uuwmlaw.l" "test/uukind.l" "test/uumx.l" "test/uumxlaw.l"
-          "test/uuval.l" "test/uuvalband.l" "test/uuvallaw.l" "test/uukindlaw.l"]
+          "test/proof/uu/patch.l" "test/uuwm.l" "test/uuwmlaw.l" "test/uukind.l" "test/uumx.l"
+          "test/uumxlaw.l" "test/uuval.l" "test/uuvalband.l" "test/uuvallaw.l" "test/uuenc.l"
+          "test/uuencmem.l" "test/uuencli.l" "test/proof/uu/pull.l" "test/proof/uu/lin.l"
+          "test/proof/uu/gcsize.l" "test/proof/uu/ring.l" "test/proof/uu/spec.l" "test/proof/uu/zbin.l"
+          "out/uu/uuspecgen.l" "test/uukindlaw.l"]
    gathers ["test/uu.l" "test/uuind.l" "test/uuhom.l" "test/uuhomgen.l" "test/uuhomlaw.l" "test/uuinf.l"
-            "out/uu/uuinfvc.l" "test/uuzb.l" "out/uu/uuzbvc.l" "test/uuzx.l" "out/uu/uuzxvc.l" "test/uumag.l"
-            "out/uu/uumagvc.l" "test/uusplgen.l" "test/uuspllaw.l" "test/uulay.l" "test/uugc.l" "test/proof/uu/patch.l"
-            "test/uuwm.l" "test/uuwmlaw.l" "test/uukind.l" "test/uukindlaw.l" "test/uumx.l" "test/uumxlaw.l"
-            "test/uuval.l" "test/uuvalband.l" "test/uuvallaw.l"]
+            "out/uu/uuinfvc.l" "test/uuzb.l" "out/uu/uuzbvc.l" "test/uumag.l" "out/uu/uumagvc.l"
+            "test/uuzx.l" "out/uu/uuzxvc.l" "test/uusplgen.l" "test/uuspllaw.l" "test/uulay.l"
+            "test/uugc.l" "test/proof/uu/patch.l" "test/uuwm.l" "test/uuwmlaw.l" "test/uukind.l"
+            "test/uukindlaw.l" "test/uumx.l" "test/uumxlaw.l" "test/uuval.l" "test/uuvalband.l"
+            "test/uuvallaw.l" "test/uuenc.l" "test/uuencmem.l" "test/uuencli.l" "test/proof/uu/pull.l"
+            "test/proof/uu/lin.l" "test/proof/uu/gcsize.l" "test/proof/uu/ring.l" "test/proof/uu/spec.l"
+            "test/proof/uu/zbin.l" "out/uu/uuspecgen.l"]
 
    ; an entry is the kernel call that certified it: [kind nm T t], [axm nm T], or the defind form
    (pb-dump dir)
@@ -63,7 +69,10 @@
 
        ; what uu refuses checked again with universes on (the canary ran with them off), and
        ; everything over it. a family cannot be laid twice, so it stands as loaded
-       fails (foldl (t \ e \ (<e = 'defind || trap (_ \ (kcall e, 1)) 0 (a \ b \ 0) ? t (pin t (e 1) 1))) {} ents)
+       ; a name is pinned once, so each is taken out for its check, and put back if refused
+       (again e) (: n (e 1) was (peep GLOB n ()) _ (pin GLOB n ())
+                  (trap (_ \ (kcall e, 1)) 0 (a \ b \ (pin GLOB n was, 0))))
+       fails (foldl (t \ e \ (<e = 'defind || again e ? t (pin t (e 1) 1))) {} ents)
        bad (foldl (t \ e \ (peep fails (e 1) 0 || any (d \ peep t d 0) (dep (e 1)) ? (pin t (e 1) 1) t)) {} ents)
 
        ; the exporters' declarations: a block runs from its head line to a blank line or the next head
@@ -81,7 +90,24 @@
                                [(rev pre) (rev (two? cur ? (rev cur . acc) acc))])
                            r (go (lines txt) () () ())
                            [<r (map (b \ [(bname <b) b]) (r 1))])
-       rq (blocks (pb-read "\(dir)/all.v") ["Definition " "Axiom " "Inductive "])
+       ; rocq's: a run's obligations are lemmas in a section, each a block that keeps its section's
+       ; opening lines, so a cut lays them once around the ones it wants
+       (pre? h l) (#h <= #l && snip l 0 #h = h)
+       mono "#[universes(polymorphic=no)] "
+       (rname l) (<>(split " " (pre? mono l ? (snip l #mono #l) l)))
+       (rhead? l) (any (h \ pre? h l) ["Definition " (mono + "Definition ") "Axiom " "Inductive " "Lemma "] && pre? "uu_" (rname l))
+       (rgo ls pre sec cur acc)
+       (: (shut _) (two? cur ? ([<cur (rev (cur 1)) (cur 2)] . acc) acc)
+        (ls @ (l . u)
+         (? (rhead? l) (rgo u pre sec [(rname l) [l] sec] (shut 0))
+            (pre? "Section uu_run" l) (rgo u pre [l] () (shut 0))
+            (pre? "End uu_run" l) (rgo u pre () () (shut 0))
+            (two? cur) (#l = 0 ? (rgo u pre sec () (shut 0)) (rgo u pre sec [<cur (l . cur 1) (cur 2)] acc))
+            (two? sec) (rgo u pre (sec + [l]) () acc)
+            (two? acc) (rgo u pre sec () acc)
+            (rgo u (l . pre) sec () acc))
+         [(rev pre) (rev (shut 0))]))
+       rq (rgo (lines (pb-read "\(dir)/all.v")) () () () ())
        lq (blocks (pb-read "\(dir)/all.lean") ["def " "@[reducible] def " "inductive "])
        (names q) (foldl (t \ b \ pin t <b 1) {} (q 1))
        rn (names rq) ln (names lq)
@@ -100,8 +126,13 @@
             ['ledger (close (map (e \ e 1) vc))]
             ['ua (close (map (e \ e 1) (filter (e \ peep inv (e 1) 0) ents)))]]
 
+       ; the wanted blocks' lines, a section opened and closed as they enter and leave it
+       (ends s) (two? s ? [("End " + snip <s 8 #<s)] ())
+       (sect bs s) (bs @ (b . u) (: r (peep b 2 ())
+                                  ((r == s ? () (ends s + r)) + b 1 + sect u r))
+                       (ends s))
        (slice q tb es tail) (: want (foldl (t \ e \ (each (provs e) (x \ pin t (xn x) 1), t)) {} es)
-                             ((all (e \ has? tb e) es) ? (unlines (<q + catmap (b \ (peep want <b 0 ? (b 1) ())) (q 1) + tail)) ()))
+                             ((all (e \ has? tb e) es) ? (unlines (<q + sect (filter (b \ peep want <b 0) (q 1)) () + tail)) ()))
        (lay w) (w @ [W S]
                 (: es (filter (e \ peep S (e 1) 0) ents) n (string W)
                    rv (slice rq rn es ()) lv (slice lq ln es ["" "end"])
