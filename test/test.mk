@@ -1469,7 +1469,7 @@ test_kernel_wasm: host
 	@$m $(R)/test/gate/horn.l out/wasm/horn.raw || { echo "FAIL test_kernel_wasm"; exit 1; }
 	@echo TEST "the fetch door (wget aboard, off --origin, the tree standing in for the page)"
 	@INLE_RAM=256 $(NODE) $(S)/inle/wasm/inle.mjs --origin $(R) --image out/wasm/love.image $(R)/out/love.wasm \
-	   sh -c 'mkdir -p /s; wget -O /s/v /VERSION && cmp /s/v /love/VERSION && echo fetch: ok; wget -q -O /s/no /no-such-file; echo missing: $$?' \
+	   -l test/kernel/ksh.l 'mkdir -p /s; wget -O /s/v /VERSION && cmp /s/v /love/VERSION && echo fetch: ok; wget -q -O /s/no /no-such-file; echo missing: $$?' \
 	   < /dev/null > out/wasm/fetch.log 2>&1; \
 	 grep -q "fetch: ok" out/wasm/fetch.log && grep -q "missing: 4" out/wasm/fetch.log \
 	   || { tail -8 out/wasm/fetch.log; echo "FAIL test_kernel_wasm (the fetch door)"; exit 1; }
