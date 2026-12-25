@@ -664,8 +664,8 @@
   (dsrows bs) (atom? >bs ? bs (dsug <bs <>bs @ (n . d) (n . d . dsrows >>bs)))   ; (f a) B as f (\ a B), so the renaming sees f
   (beta lam as) (: r (lp lam) ps <r np #ps                               ; apply a lambda to args (curried)
    (#as < np ?                                                             ; under-saturated -> substitute the given,
-      (bsub (zip ps as) ('\ . drop #as ps + [(last lam)]))             ;   answer a \ of the rest
-      (: bd2 (bsub (zip ps (take np as)) (last lam)) rest (drop np as)
+      (bsub (rev (zip ps as)) ('\ . drop #as ps + [(last lam)]))       ;   answer a \ of the rest; a repeated name, its last
+      (: bd2 (bsub (rev (zip ps (take np as))) (last lam)) rest (drop np as)
          (two? rest ? (bd2 . rest) bd2))))
   ; --- the binding splice (laws: test/uuspllaw.l) --------------
   ; a saturated known-lambda call with an impure arg. pure args substitute; the last effectful
@@ -687,7 +687,7 @@
   (spl ps as se i si bd bnd) (atom? ps ? '(())                           ; (binds . env), call order; si = the substitutable index
    (: r (spl >ps >as se (i + 1) si bd bnd) p <ps a <as
     (? (purep a se && cpcopy? p a bd bnd) (<r . ((p . a) . >r))
-       (i = si && 1 = rdn p bd) (<r . ((p . a) . >r))                  ; the licensed effectful substitution
+       (i = si && 1 = rdn p bd && !(elem p >ps)) (<r . ((p . a) . >r))   ; the licensed effectful substitution, a repeated name's last
        (: n (nom 0) ((n . a . <r) . ((p . n) . >r))))))
   (bspl x h h2 hr as se fl op bnd pb) (: r (lp hr) np #<r
    (#as < np ? (keep2 x h2 as)                                           ; under-saturated -> decline: a partial's effects fire at build time
@@ -695,7 +695,7 @@
        ; a nom head resolved through se already passed pbody? at admission
        bok (nom? h || pbody? hr ())
        sp (spl <r (take np as) se 0 (bok ? (lasti <r (take np as) se) -1) bd0 bnd)
-       bd (bsub >sp bd0)
+       bd (bsub (rev >sp) bd0)                                               ; a repeated name, its last
        rest (drop np as)
      (op || two? rest || !(lambp bd) ?
         (: f2 (atom? <sp ? bd (': . (<sp + [bd])))                          ; no binding left -> no let: the call is gone
