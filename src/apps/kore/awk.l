@@ -1,7 +1,7 @@
 ; src/apps/kore/awk.l -- awk, the POSIX dialect; each regex compiled once and cached. not here:
-; an RS other than newline, ARGV/ARGC/ENVIRON, mktime, and printf's `*` width and `#` flag. also the shell's printf, over the same number engine.
+; an RS other than newline, and printf's `*` width and `#` flag. also the shell's printf, over the same number engine.
 (module 'kore
-(borrow '(posix text re))
+(borrow '(posix text re cal))
 
 (:
    ; -- values --------------------------------------------------------------
@@ -591,7 +591,7 @@
    aw-rels '("<" "<=" "==" "!=" ">=" ">")
    aw-bis '("length" "substr" "index" "split" "sub" "gsub" "match" "sprintf"
             "sin" "cos" "atan2" "exp" "log" "sqrt" "int" "rand" "srand"
-            "tolower" "toupper" "system" "close" "fflush" "strftime" "systime")
+            "tolower" "toupper" "system" "close" "fflush" "strftime" "systime" "mktime")
    ; can this token open an operand -- the whole of concatenation's grammar
    (aw-starts? ts)
     (two? ts &&
@@ -874,7 +874,7 @@
    ; E carries the world: 'g globals, 'loc the frame or (), 'fn functions, 'rec the record,
    ; its split, 'flds the touched slots, 'fs its separator, 're the regex cache, 'ports
    ; the open redirections, 'order their keys, newest first, 'ranges the ranges that are on,
-   ; 'ph the phase, 'args the operands not yet read, 'cur the one being read
+   ; 'ph the phase, 'argi the ARGV slot last looked at, 'cur the operand being read
    (aw-new fns)
     (: E {} g {}
        (pins E 'g g  'fn fns  'loc ()
@@ -883,7 +883,8 @@
         pins g "FS" " "  "OFS" " "  "ORS" "\n"
                "NR" 0  "NF" 0  "FNR" 0
                "SUBSEP" (string 28)  "CONVFMT" "%.6g"  "OFMT" "%.6g"
-               "FILENAME" ""  "RSTART" 0  "RLENGTH" -1,
+               "FILENAME" ""  "RSTART" 0  "RLENGTH" -1
+               "ENVIRON" (foldl (t \ w \ w @ (k + "=" + v) (pin t k (aw-mk v)) t) {} (environ 0)),
         E))
    (aw-g E) (E 'g)
    (aw-sv E v) (aw-str v (peep (aw-g E) "CONVFMT" "%.6g"))
@@ -1275,6 +1276,7 @@
                       (f = "/dev/stdout") (flush out, 0)
                       (aw-held E f '(">" "|") @ k (k ? (flush <(E 'ports k), 0) -1)))))
           "systime" (E \ clock 0 // 1000)
+          "mktime" (E \ (aw-mktime E (s0 E) (1 < cnt && aw-bool (a1 E))))
           "strftime"
            (E \ (: f (cnt ? (s0 E) "%a %b %e %H:%M:%S %Z %Y")
                    ms (1 < cnt ? (aw-trunc (x1 E) * 1000) (clock 0))
@@ -1284,6 +1286,29 @@
    ; split's third argument: a literal /re/ is its own text, anything else a value
    (aw-anfs nd)
     (<nd @ 'ere (<>nd @ p (E \ p)) (aw-an nd @ f (E \ (aw-sv E (f E)))))
+   ; "YYYY MM DD HH MM SS [DST]" -> seconds, or -1: scanf's reading, a field past its range carried
+   ; over. an hour told twice falls by the offset the last answer had, as glibc's does; a DST of 0
+   ; or 1 reads the clock by that year's offset of the kind
+   (aw-mktime E s utc?)
+    (: n #s
+       (sp k) (k < n && (s k = 32 || 8 < s k < 14) ? (sp (k + 1)) k)
+       (run k) (k < n && aw-dig? (s k) ? (run (k + 1)) k)
+       (go k acc) (: a (sp k) b (a < n && (s a = 45 || s a = 43) ? (a + 1) a) c (run b)
+                     (c = b || 6 < #acc ? (rev acc) (go c (aw-s2n (snip s a c) . acc))))
+       f (go 0 ())
+       (#f < 6 ? -1
+        (: m ((f 1 - 1) % 12 @ r (r < 0 ? (r + 12) r))
+           Y (f 0 + (f 1 - 1 - m) // 12)
+           l ((((epoch-days Y (m + 1) 1 + f 2 - 1) * 24 + f 3) * 60 + f 4) * 60 + f 5)
+           (utc? ? l
+            (: zf (aw-zone E)
+               dst (6 < #f ? (f 6) -1)
+               t (dst < 0 ? (ulocal zf (l * 1000) (peep E 'mko 0) // 1000)
+                  (: want (0 < dst)
+                     zs (map (q \ zf (86400 * epoch-days Y q 1)) '(1 7))
+                     hit (filter (z \ !!(z 2) = want) zs)
+                     (l - (two? hit ? <<hit (min <(zs 0) <(zs 1) + (want ? 3600 0))))))
+               (pin E 'mko (1000 * (l - t)), t))))))
    ; atan2 off the arc tangent love carries, quadrant by quadrant
    (aw-atan2 y x)
     (: (at t) (: s (abs t)
@@ -1555,20 +1580,25 @@
    (aw-cmdas E a)
     (a @ (k + "=" + v) (aw-put E k (aw-mk (aw-unesc v))))
    ; the operands ride the u-floor's line reader, a record at a time, the rules and getline
-   ; drawing on the one place. no operand but an assignment is stdin
+   ; drawing on the one place. ARGV is read as it stands when its turn comes, an empty or a
+   ; deleted slot passed by; with no file among them the input is stdin
    (aw-onto E f)
     (: q (f = "-" ? in
           (open f "r" @ p (hot? p ? p (aw-err ("cannot open " + f)))))
-       (pins (aw-g E) "FILENAME" (f = "-" ? "" f) "FNR" 0,
+       (pins (aw-g E) "FILENAME" f "FNR" 0,
         pins E 'any 1 'cur [q (urd q)]))
    (aw-next E)                                   ; -> [line term?], or () past the last
     (E 'cur @ c
        (two? c ?
           (urd-line <>c @ l
              (two? l ? l (<c == in || close <c, pin E 'cur (), aw-next E)))
-          (: a (E 'args)
-             (? (two? a)
-                 (pin E 'args >a, (aw-cmdas? <a ? aw-cmdas aw-onto) E <a, aw-next E)
+          (: i (peep E 'argi 0 + 1)
+             (? (i < aw-nrn E "ARGC")
+                 (pin E 'argi i,
+                  peep (aw-arr E "ARGV") (show i) 'nope @ v
+                     (: a (v == 'nope ? "" (aw-sv E v))
+                        (0 < #a && (aw-cmdas? a ? aw-cmdas aw-onto) E a)),
+                  aw-next E)
                 (E 'any) ()
                 (aw-onto E "-", aw-next E)))))
    (aw-input E items feed)
@@ -1578,6 +1608,9 @@
    (aw-phase E items which)
     (:- (go items)
      (go l) (l @ (a . u) ((<a == which ? (<>a E) 0) @ r (r == 0 ? (go u) r)) 0))
+   (aw-argv g files)
+    (: a {} (go l i) (two? l ? (pin a (show i) (aw-mk <l), go >l (i + 1)) i)
+       (pins g "ARGV" a "ARGC" (go ("awk" . files) 0)))
    (aw-needs? items)
     (: (go (a . u)) (<a != 'begin || go u) (go items))   ; a pattern head keeps the plain :
 
@@ -1621,7 +1654,7 @@
         feed (<>anp ? aw-feedt aw-feed)
         _ (aw-nil? fs || pin (aw-g E) "FS" (aw-unesc fs))
         _ (map (aw-cmdas E) vs)
-        _ (pin E 'args files)
+        _ (aw-argv (aw-g E) files)
         ; exit outside end still runs the end rules (POSIX); an exit inside them ends it
         (ending b)
          (peep E 'ph 'end == 'end

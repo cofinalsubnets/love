@@ -90,6 +90,44 @@ for z in UTC0 XYZ-9:30 EST5EDT,M3.2.0,M11.1.0; do
   done
 done
 aw strfnow  'BEGIN{print length(strftime()), (systime() - strftime("%s") < 2), strftime("", 0) "."; "date +%s" | getline t; print (systime() - t < 2)}'
+# mktime: fields carried over, the DST word, a skipped hour and one told twice, run after run
+cat > "$ho/.kore-mk" <<'E'
+2024 02 30 25 61 -5
+2024 1 1 0 0 0
+2024 13 1 0 0 0
+2024 0 0 0 0 0
+1969 12 31 23 59 59
+2024 11 3 1 30 0
+2024 3 10 2 30 0
+2024 11 3 1 30 0
+2024 7 1 0 0 0
+2024 11 3 1 30 0 0
+2024 11 3 1 30 0 1
+2024 3 10 2 30 0 0
+2024 3 10 2 30 0 1
+2024 7 1 0 0 0 0
+2024 1 1 0 0 0 1
+2024 10 27 1 30 0
+2024 3 31 2 30 0
+  2024  1 2 3 4 5.7 x
+2024 1 1
+a b c d e f
+2024 -14 -40 -30 -70 -100
+E
+for z in UTC0 America/New_York Europe/Paris Europe/Dublin Australia/Lord_Howe EST5EDT,M3.2.0,M11.1.0 XYZ-9:30; do
+  TZ=$z awk '{print $0 ":", mktime($0), mktime($0, 1)} END{print mktime("")}' "$ho/.kore-mk" > "$g"
+  TZ=$z korerun awk '{print $0 ":", mktime($0), mktime($0, 1)} END{print mktime("")}' "$ho/.kore-mk" > "$o"; same "awk mktime, TZ=$z"
+done
+# ENVIRON, and ARGV as the input is walked by it
+export KORE_AWK_E=007 KORE_AWK_F='a=b c'
+aw environ  'BEGIN{e = ENVIRON["KORE_AWK_E"]; print e, (e == 7), ENVIRON["KORE_AWK_F"], ("KORE_NONE" in ENVIRON), (length(ENVIRON) > 2)}'
+aw argv     'BEGIN{for (i = 1; i < ARGC; i++) print i, ARGV[i], (ARGV[i] == 7); print ARGC}' a b=1 007
+aw argvadd  'BEGIN{ARGV[1] = ""; ARGV[ARGC++] = "'"$awkin"'"; ARGV[ARGC++] = "v=3"} {print FILENAME, FNR, $1} END{print v}' /nonexistent
+aw argvdel  'BEGIN{delete ARGV[1]; ARGC = 5; ARGV[4] = "'"$awkin"'"} {print $1, ARGC}' /nonexistent
+aw argvcut  'BEGIN{ARGC = 1} {print FILENAME "|" $1}' /nonexistent
+aw argvlive 'FNR == 1 {n++; if (n < 3) ARGV[ARGC++] = FILENAME} END{print NR, n, ARGC}' "$awkin"
+aw argvget  'BEGIN{while (getline > 0) n++; print n, NR, FILENAME}' x=1 "$awkin" "$awkin"
+aw argvstd  '{print x, FILENAME} END{print FILENAME}' x=1 - x=2
 # the exit code is awk's, and exit outside END still runs END
 korerun awk '{exit 3} END{print "end ran"}' < "$awkin" > "$o" 2>/dev/null; r=$?
 [ $r -eq 3 ] && [ "$(cat "$o")" = "end ran" ] || fail "kore awk exit (exit $r): $(cat "$o")"
@@ -113,4 +151,4 @@ ac '[ 日本][é  ][ é][語]' '日本語' 'sprintf("[%3.2s][%-3s][%3c][%c]", $0
 ac '2 -é-' 'éa' 'gsub(/a*/, "-") " " $0'
 ac '3 XaXcX' 'abc' 'gsub(/b*/, "X") " " $0'
 ac "3 $(printf '\377')" "$(printf 'a\377b')" 'length($0), substr($0, 2, 1)'
-echo "kore: awk (81 checks byte-identical to gawk, the exit code, -f, the refusal) ok"
+echo "kore: awk (96 checks byte-identical to gawk, the exit code, -f, the refusal) ok"

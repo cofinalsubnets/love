@@ -106,6 +106,24 @@
    ; -- date: the wall clock, in fs.l's zone; -u for utc. -d @seconds and -r file name
    ; a moment other than now, which is also what makes this tool gateable against GNU.
    ; +format, or GNU's C-locale default when none is given.
+   ; %N, the nanoseconds: nine figures or the width's first, - without the trailing zeros and
+   ; _ with spaces for them
+   (udt-nano fmt ns)
+    (: n #fmt d (zpad 9 (show ns)) o (jug 0)
+       (at j) (j < n ? (fmt j) 0)
+       (trim t) (0 < #t && t (#t - 1) = 48 ? (trim (snip t 0 (#t - 1))) t)
+       (fl j p) (elem (at j) "-_0^#" ? (fl (j + 1) (elem (at j) "-_0" ? (at j) p)) [j p])
+       (num j w) (48 <= at j <= 57 ? (num (j + 1) (w * 10 + at j - 48)) [j w])
+       (go k)
+        (? (n <= k) (slurp o)
+           (fmt k != 37) (put o (fmt k), go (k + 1))
+           (: f (fl (k + 1) 0) r (num <f 0) j <r w (<>r ? <>r 9)
+              (at j = 78 ?
+                 (: t (urpad0 w (snip d 0 (min w 9)))
+                    (say o (<>f @ 45 (<>r ? (trim t) t) 95 (urpad w (trim t)) t), go (j + 1)))
+                 (say o (snip fmt k (min n (j + 1))), go (j + 1)))))
+       (urpad0 w s) (#s < w ? (urpad0 w (s + "0")) s)
+       (go 0))
    (udt-when w zf)                     ; -d's date, through u.l's udate
     (udate w (clock 0) zf @ v (charm? v ? v (udie 1 ("date: invalid date '" + w + "'"))))
    (date-main as)
@@ -118,7 +136,7 @@
            (2 < #<a && snip <a 0 2 = "-d") (fl >a (udt-when (snip <a 2 #<a)) fmt)
            (<a = "-r") (two? >a ?
                         (stat <>a @ st
-                         (two? st ? (fl >>a <>st fmt)
+                         (two? st ? (pin u 'ns (st 3), fl >>a <>st fmt)
                           (udie 1 ("date: cannot stat '" + <>a + "'"))))
                         (udie 1 "date: -r wants a file"))
            ((0 < tally <a) && (<a 0 = 43)) (fl >a when (snip <a 1 #<a))
@@ -127,7 +145,10 @@
        fmt (string? <>p ? <>p "%a %b %e %H:%M:%S %Z %Y")
        zone (u 'u ? tz-utc (tz-zone 0))
        w <p ms (? (w = ()) (clock 0) (charm? w) w (w zone))    ; -d waits for its zone, -u may follow it
-       (say out (udatez fmt ms (zone (ms // 1000))), put out 10, flush out, 0))
+       ; the clock is the millisecond's, a file's the nanosecond's
+       ns ((charm? w && u 'ns ? (u 'ns) (ms * 1000000)) @ v (v % 1000000000 @ r (r < 0 ? (r + 1000000000) r)))
+       s ((ms - ns // 1000000) // 1000)
+       (say out (udatez (udt-nano fmt ns) (s * 1000) (zone s)), put out 10, flush out, 0))
 
    ; -- cal: a month, laid out on 'cal's rows. `cal` alone is this month, `cal M Y` a
    ; named one, `cal Y` the twelve. weeks open on Sunday, as cal's do.
