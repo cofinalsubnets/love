@@ -538,7 +538,8 @@
      + (two? imgforms ? [[".love.image"  1 3 16 imgforms]] ()))
    ; a named section a compiler emits: progbits on the widest grain its globals ask and no wider,
    ; as objects' pieces may tile one array (the kernel's .videocards); writable unless ro.
-   (objsec-named nm forms ro) [nm 1 (? (ro = 'lo) 131 ro 2 3) (o-dalign 1 forms) forms]   ; 'lo: wa, link order
+   ; .tdata and .tbss are the thread's template: SHF_TLS
+   (objsec-named nm forms ro) [nm (nm = ".tbss" ? 8 1) (? (elem nm '(".tdata" ".tbss")) 1027 (ro = 'lo) 131 ro 2 3) (o-dalign 1 forms) forms]   ; 'lo: wa, link order
    ; ..and the code twin, for a function that named its own section; flags 6 = alloc|execinstr.
    ; the grain is the caller's: one-fn sections at grain N tile at N (love.h's love_typ stride).
    (objsec-code nm forms al) [nm 1 6 al forms]
@@ -1729,7 +1730,7 @@
        (mrg? r) (: w (o-where wx (r 2))
                    (two? w && 0 < ((ln (<w - 1)) 2 & 16) && !(o-has? gbset (r 2)) && rel-c (r 1) (r 3)))
        ; ..and a thread-local reach names its label, as gas and llvm lay it
-       (tlsk? k) (k @ ['elf n] (16 <= n && n <= 23) _ 0)
+       (tlsk? k) (k @ ['elf n] (? (target = 'x64) (16 <= n && n <= 23) (target = 'a64) (512 <= n && n <= 573) 0) _ 0)
        (tlsl? r) (tlsk? (r 1) && two? (o-where wx (r 2)) && !(o-has? gbset (r 2)))
        ; riscv names every local it reaches, and each pair's auipc label, as gas does
        rvas '(as8 as16 as32 as64)
@@ -1737,11 +1738,12 @@
        (rvloc? l) (two? (o-where wx l) && !(o-has? gbset l) && !(o-has? fgs l))
        fakes (map (p \ show (p 1)) (sort (map (k \ [(wx k) k]) (filter o-fake? (keys wx)))))
        mlabs (? (target = 'x64) (uniq (map (r \ show (r 2)) (filter (r \ mrg? r || tlsl? r) allrel)))
+                (target = 'a64) (uniq (map (r \ show (r 2)) (filter tlsl? allrel)))
                 rv (uniq (map show (filter rvloc? (catmap (r \ (elem (r 1) rvas ? [(r 2) <(r 3)] [(r 2)])) allrel))) + fakes)
                 ())
        fkat (foldl (\ t k (wx (name k) @ w (pin t (show <w + " " + show <>w) (name k)))) {} fakes)
        ; a name a thread-local reach names is stt_tls, defined here or not
-       tlsx (target = 'x64 ? (o-names (map (r \ show (r 2)) (filter (r \ tlsk? (r 1)) allrel))) {})
+       tlsx (elem target '(x64 a64) ? (o-names (map (r \ show (r 2)) (filter (r \ tlsk? (r 1)) allrel))) {})
        mset (o-names mlabs)
        loc0s (o-names loc0)
        mnew (filter (l \ !(o-has? loc0s (intern l))) mlabs)
@@ -1826,7 +1828,7 @@
        rabs (? a64 ra-abs64 rv rr-64 r-64)
        (o-rels li rs)
         (catall (map (\ [off k lbl aux pv]
-           (: sl (o-has? mset lbl && (rv || rel-c k aux || target = 'x64 && tlsk? k) ? [(peep locidx lbl 0) 0] (secsym lbl)) si <sl sa <>sl
+           (: sl (o-has? mset lbl && (rv || rel-c k aux || tlsk? k) ? [(peep locidx lbl 0) 0] (secsym lbl)) si <sl sa <>sl
               (k @
                  ['elf n] (erela off si n (sa + aux))                     ; a relocation by number, as `.reloc` gives it
                  ; aux is the constant byte offset of a &arr[i] / &s.field

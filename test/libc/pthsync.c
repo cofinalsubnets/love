@@ -32,6 +32,12 @@ static void *produce(void *arg) {
   pthread_mutex_lock(&qm); qdone = 1; pthread_cond_broadcast(&qc); pthread_mutex_unlock(&qm);
   return 0; }
 
+/* signals without the mutex: ours counts each in its sequence word, so none may be lost */
+static pthread_cond_t uc = PTHREAD_COND_INITIALIZER;
+static void *signaller(void *arg) {
+  for (int i = 0; i < 25000; i++) { pthread_cond_signal(&uc); pthread_cond_broadcast(&uc); }
+  return 0; }
+
 static sem_t sm, smdone;
 static long staken;
 static void *sem_taker(void *arg) {
@@ -141,6 +147,15 @@ int main(void) {
   pthread_create(&f, 0, tryw, 0); pthread_join(f, &r); say_n("rw.trywr.writer", (long) r);
   say_n("rw.unlock", pthread_rwlock_unlock(&rw));
   say_n("rw.destroy", pthread_rwlock_destroy(&rw));
+
+  { pthread_t u[4];
+    for (int i = 0; i < 4; i++) pthread_create(&u[i], 0, signaller, 0);
+    for (int i = 0; i < 4; i++) pthread_join(u[i], 0);
+    int whole = 1;
+#ifdef __moonlibc__
+    whole = uc.__seq == 200000;
+#endif
+    say_n("cond.unlocked.whole", whole); }
 
   /* four takers sleep on an empty semaphore and the main thread posts their 12000 */
   say_n("sem.init", sem_init(&sm, 0, 0) + sem_init(&smdone, 0, 0));

@@ -531,6 +531,7 @@ go:824+4 14
 go:851+7 10
 goc:1+2 10
 goc:1+3 10
+gogl:1+8 10
 gone?:2 16
 gpr?:2+10 10
 gpr?:2+3 12
@@ -723,6 +724,7 @@ lead?:1 16
 leadconst?:1 10
 leadregister?:1 10
 leadstatic?:1 10
+leadthr?:1+1 10
 lg:1+1 12
 link2:1 14
 link2:1+1 15
@@ -959,6 +961,8 @@ mates:1 11
 mc:1+4 12
 mc:1+5 12
 mcp:1 13
+mdw?:1+1 15
+mdw?:1+2 15
 meet:3 16
 meet:3+1 16
 meet:3+2 16
@@ -1437,7 +1441,9 @@ tbits:1 18
 tbits:1+1 18
 tbits:1+2 18
 tdeflist:1+1 10
+tdeflist:1+2 10
 thenw:1 10
+thrat?:1 10
 thumb?:1 14
 thumb?:1+1 11
 tk:3 13
@@ -1471,7 +1477,8 @@ tw?:1+1 12
 tyalign:1+1 11
 tyalign:1+2 11
 tyat?:1 11
-tyclash?:1+6 10
+tyclash?:1+3 10
+tyclash?:1+7 10
 tysz:1+1 11
 u32?:1 12
 u32?:1+1 12

@@ -43,6 +43,8 @@ What stands between here and freestanding C11:
 | construct | probe and message |
 |---|---|
 | `_Atomic` on a complex type, a vector, a `_BitInt` or past a word | `_Atomic on a complex type is not carried out`, `x64: no 16-byte _Atomic object`. An atomic struct as a parameter or a return refuses: clang passes it in memory, gcc as the plain struct. A member of an atomic struct refuses too (clang's error, gcc's warning). A read-modify-write the target has none of refuses by its builtin's name (`mips: no __atomic_fetch_add of a 1-byte object`) |
+| `_Thread_local` past x64 and a64 | `static _Thread_local int x;` on i386, rv64, rv32, hosted t32 or mips: `thread-local storage is not carried on rv64`. The targets that start no thread lay the one plain object |
+| a thread-local in a shared object | `-shared` over any `_Thread_local`: `link-tls`; only local exec is laid, an executable's |
 | a VLA with an initializer | `int a[n] = {0};` — `parse error near ;`. C's own rule, not a gap |
 | `_Pragma("pack(..)")` | stays in the stream and refuses at parse; `#pragma pack` is read (below) |
 | `#include_next` | `invalid preprocessing directive #include_next` — refused rather than ignored, since ignoring it drops a header in silence |

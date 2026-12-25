@@ -64,7 +64,7 @@
    (nmpast fs) (fs @ (('label . _) . u) (nmpast u) _ fs)
    ; in a block, a pure def written again before any read goes: the later write a whole one, by a
    ; pure form not reading it. a label, a transfer, raw bytes, or any other write keeps it
-   nmfull '(li la lea mov add sub and or xor imul shl shr sar not neg sx1 sx2 sx4 zx1 zx2 zx4)
+   nmfull '(li la tpa lea mov add sub and or xor imul shl shr sar not neg sx1 sx2 sx4 zx1 zx2 zx4)
    (nmover g fs)
     (: (ud f) (raops g f @ [u d] [u d] _ ())
        (whole? f x) (two? f && elem <f nmfull && (ud f @ [u d] (d = [x] && nelem x u) _ ()))
@@ -746,7 +746,7 @@
    (nmsfc c) (c @ 'g 'mov 'f 'movss _ 'movapd)
    (nmsfq g) (g 'nmsfq @ () (: q (foldl (t \ o \ pin t o 1) {} (ldops9 + fldops + leaops + xops + fxops + x4ops + m4ops + aluops + flagops + divops +
                                        wmops + vshops + unops + rafbin +
-                                       '(mov movss movapd li fimm fli la laa lapool set cmov cmp test shl shr sar rol ror ror4
+                                       '(mov movss movapd li fimm fli la tpa laa lapool set cmov cmp test shl shr sar rol ror ror4
                                          ucomiss ucomisd ucom0 br movdxr movdrx movqxr movqrx movqrr movrrq cuse cdef
                                          cvtsi2ss cvtsi2sd cvttss2si cvttsd2si cvtss2sd cvtsd2ss cvth2ss cvtss2h cvth2sd cvtsd2h negss negsd sqrtss sqrtsd))) (pins g 'nmsfq q, q)) t t)
    (nmsf g fs)
