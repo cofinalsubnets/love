@@ -331,7 +331,7 @@
                      (. (dat y (d - 1)) (dat (nx y) (d - 1)))))
       (rows x d m a ns) (m == 0 ? [x a ns]
                           (: y (nx x) v (sym y) (form y d ns @ [w f] (rows w d (m - 1) (a + [v f]) (v . ns)))))
-      (form x d ns) (: y (nx x) z (nx y) k (d == 0 ? (r y 3) (r y 13))
+      (form x d ns) (: y (nx x) z (nx y) k (d == 0 ? (r y 3) (r y 15))
                   (two x) (form x (d - 1) ns @ [w a] (form w (d - 1) ns @ [u b] [u a b]))
                   (? (k == 0) [y (rd z ns)]
                      (k == 1) [y (r z 5 - 1)]
@@ -345,6 +345,10 @@
                      (k == 9) (two z @ [u a b] [u [(fm-ws (r y 7)) a b]])
                      (k == 10) (: v (sym y) w (fm-syms ((fm-num v + 1 + r z 4) % 5)) (two z @ [u a c] (form u (d - 1) (v . w . ns) @ [t b] [t [['\ v w b] a c]])))
                      (k == 11) (form z (d - 1) ns @ [w a] [w ['qgf a]])
+                     (k == 12) (: f (sym x) v (sym y) w (fm-syms ((fm-num v + 1 + r z 4) % 5))
+                                 (form z (d - 1) (v . w . ns) @ [t b] (two t @ [u a c] [u [': f ['\ v w b] [f a c]]])))
+                     ; an integer read through a word that is not symmetric
+                     (k == 13) (: v (sym y) [z [': v (r z 5 - 1) [('(- < <= .) (r y 4)) v (r (nx z) 5 - 1)]]])
                      (rows z (d - 1) (1 + r z 3) () ns @ [w rs ms] (form w (d - 1) ms @ [u b] [u (': . rs + [b])]))))
       (gen x m a) (m == 0 ? a (: y (nx x) (form y 5 () @ [w f] (gen w (m - 1) (f . a)))))
     (gen seed n ()))
