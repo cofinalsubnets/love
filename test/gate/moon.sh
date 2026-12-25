@@ -1049,6 +1049,23 @@ for row in 'x64|struct p { char c[9]; }; _Atomic struct p x;|x64: no 16-byte _At
   why=${row##*|}; src=${row#*|}; printf '%s\n' "${src%|*}" > "$ho/.attr.c"
   moonrun -t "${row%%|*}" -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -qF "$why" || fail "not refused with '$why'"
 done
+# a name no type holds, opening a declaration anywhere, is named
+for src in 'foo_t x;' 'static const foo_t *x;' 'foo_t f(void) { return 0; }' 'struct s { int a; foo_t x; };' \
+           'int f(void) { foo_t x = 1; return x; }' 'int f(void) { int a; static foo_t x; return 0; }' \
+           'int f(void) { for (foo_t i = 0; ; ) ; }'; do
+  printf '%s\n' "$src" > "$ho/.attr.c"
+  moonrun -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "unknown type name 'foo_t'" || fail "an unknown type went unnamed: $src"
+done
+# ..and two names that open none are not
+for src in 'enum e { foo_t b };' 'int f(int a) { return foo_t a; }' 'int a[] = { foo_t b };'; do
+  printf '%s\n' "$src" > "$ho/.attr.c"
+  moonrun -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "parse error near" || fail "two names were read as a declaration: $src"
+done
+# gcc's nested functions refuse by name; a block's prototype does not
+printf 'int f(void) { int g(int a) { return a; } return g(1); }\n' > "$ho/.attr.c"
+moonrun -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "nested function 'g' is not supported" || fail "a nested function was not named"
+printf 'int f(void) { int g(int a), h(void); return g(1) + h(); }\n' > "$ho/.attr.c"
+moonrun -c -o /dev/null "$ho/.attr.c" > /dev/null 2>&1 || fail "a block's prototype was refused"
 # a mode it cannot lay, or cannot place, refuses
 printf 'typedef float tf __attribute__((mode(TF)));\n' > "$ho/.attr.c"
 moonrun -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "mode(TF))) is not carried out" || fail "mode(TF) was taken"

@@ -66,10 +66,10 @@ asg:1+5 11
 asmfsafe:1+1 14
 asmfsafe:1+2 14
 asmid?:1 11
-at:27 12
-at:29 15
-at:29+1 13
-at:29+2 16
+at:28 12
+at:30 15
+at:30+1 13
+at:30+2 16
 atlv:1 11
 atomtk:1+1 15
 av?:1+1 13
@@ -441,7 +441,7 @@ fcfold:1+2 16
 fcmp:1 10
 fcmp:1+1 12
 fdead?:1+2 15
-feed:1+1 14
+feed:1+1 15
 ff:2+1 10
 ff:2+2 12
 ff:2+3 12
@@ -927,8 +927,8 @@ low?:1+5 10
 low?:1+6 16
 low?:1+7 10
 low?:1+8 16
-lower-via:1 14
-lower-with:1 14
+lower-via:1 15
+lower-with:1 15
 lowlane?:1 11
 lowlit:1+1 14
 lowlit:1+13 12
@@ -1569,9 +1569,9 @@ x6e-dsp:2 10
 x6e-mem?:2 11
 x6e-rg?:2 15
 x6g:2 11
-x6gi:2 11
-x6gm:2+1 11
-x6iq:2 11
+x6gi:2 12
+x6gm:2+1 12
+x6iq:2 12
 x6k1:2 12
 x6k2:2 14
 x6kf:2+8 10
