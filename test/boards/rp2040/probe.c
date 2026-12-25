@@ -23,7 +23,9 @@
 //                  the rp2040's only
 //   'U'            the rom's usb boot, its drive and picoboot: answers nothing
 // beside it a second usb port is a serial adapter: uart0 on gp0 tx and gp1 rx (the xiao's d6
-// d7) at the line coding the host sets on that port, its bytes both ways between commands
+// d7) at the line coding the host sets on that port, its bytes both ways between commands. and
+// the same pins are a cmsis-dap's (dap.h), its v1 a hid interface and its v2 a bulk one, a command
+// of theirs run between two of these
 #include <stdint.h>
 #ifdef RP2350
 #include "../rp2350/rp2350.h"
@@ -34,7 +36,6 @@ enum { sys_hz = 125000000 };
 #endif
 
 enum { swclk = 2, nrst = 3, swdio = 4, aux = 5 };
-enum { bit_cyc = 24, loop_cyc = 4 };   // a bit's cost without delay, a delay turn's
 
 void usb_init(void);
 void usb_poll(void);
@@ -49,31 +50,26 @@ int usb_uart_getc(void);
 void usb_uart_putc(int c);
 void usb_uart_push(void);
 void usb_off(void);
+uint32_t usb_dap_take(uint32_t k, uint8_t *b);
+void usb_dap_put(uint32_t k, uint8_t const *b, uint32_t n);
+int usb_dap_abort(void);
+void usb_dap_go(void);
+char const *usb_serial(void);
 #ifdef RP2350
 void serial_putc(int c) { usb_putc(c); }   // rp2350.c's fault report, out the usb port
 #endif
 
-struct probe { uint32_t half, on, stop, codings; };
+// bit and loop are a bit's cycles without delay and 64 of its delay turns', as gauge finds them
+struct probe { uint32_t half, on, stop, codings, turn, data, bit, loop; };
 
-static void spin(uint32_t n) { for (volatile uint32_t k = 0; k < n; k++) {} }
+static void spin(uint32_t n) { for (; n; n--) __asm__ volatile ("nop"); }
 
 #define PIN(p) (1u << (p))
 static void clk(int hi) { REG(hi ? SIO_GPIO_OUT_SET : SIO_GPIO_OUT_CLR) = PIN(swclk); }
+static void dio(int hi) { REG(hi ? SIO_GPIO_OUT_SET : SIO_GPIO_OUT_CLR) = PIN(swdio); }
+static uint32_t dio_in(void) { return (REG(SIO_GPIO_IN) >> swdio) & 1u; }
+static uint32_t now_us(void) { return REG(TIMER_TIMELR); }
 static void dio_out(int on) { REG(on ? SIO_GPIO_OE_SET : SIO_GPIO_OE_CLR) = PIN(swdio); }
-
-// the host drives swdio while the target samples it on the rising edge, and reads it just
-// before the edge the target moves it on
-static void wbit(struct probe *p, uint32_t b) {
-  REG(b & 1u ? SIO_GPIO_OUT_SET : SIO_GPIO_OUT_CLR) = PIN(swdio);
-  clk(0), spin(p->half), clk(1), spin(p->half); }
-
-static uint32_t rbit(struct probe *p) {
-  clk(0), spin(p->half);
-  uint32_t const b = (REG(SIO_GPIO_IN) >> swdio) & 1u;
-  clk(1), spin(p->half);
-  return b; }
-
-static void cycle(struct probe *p) { clk(0), spin(p->half), clk(1), spin(p->half); }
 
 // swclk and swdio taken on the first bit after a 'Z', swdio parked high
 static void take(struct probe *p) {
@@ -87,7 +83,7 @@ static void release(struct probe *p) {
   p->on = 0; }
 
 static uint32_t levels(void) {
-  spin(2000);
+  spin(8000);
   uint32_t const v = REG(SIO_GPIO_IN);
   return (v >> swclk & 1u) | (v >> nrst & 1u) << 1 | (v >> swdio & 1u) << 2; }
 
@@ -105,46 +101,26 @@ static void wiring(struct probe *p) {
   REG(SIO_GPIO_OE_SET) = PIN(swclk), usb_putc((int) levels()), REG(SIO_GPIO_OE_CLR) = PIN(swclk);
   REG(SIO_GPIO_OE_SET) = PIN(swdio), usb_putc((int) levels()), REG(SIO_GPIO_OE_CLR) = PIN(swdio); }
 
-static uint32_t parity(uint32_t v) { v ^= v >> 16, v ^= v >> 8, v ^= v >> 4, v ^= v >> 2, v ^= v >> 1; return v & 1u; }
+#include "wire.h"
 
-static void wword(struct probe *p, uint32_t v) {
-  for (uint32_t i = 0; i < 32; i++) wbit(p, v >> i);
-  wbit(p, parity(v)); }
+// 256 bits timed with the lines let go, without delay and with 64 turns each half: the cost is
+// the compiler's and the memory's the code runs from, so it is not written down here
+static void gauge(struct probe *p) {
+  uint32_t us[2];
+  for (uint32_t k = 0; k < 2; k++) {
+    p->half = 64 * k;
+    uint32_t const t = now_us();
+    for (uint32_t i = 0; i < 256; i++) wbit(p, i);
+    us[k] = now_us() - t; }
+  p->bit = us[0] * (sys_hz / 1000000u) / 256u;
+  p->loop = (us[1] - us[0]) * (sys_hz / 1000000u) / 256u / 2u; }
 
-static void request(struct probe *p, uint32_t rq) {
-  take(p);
-  for (uint32_t i = 0; i < 8; i++) wbit(p, rq >> i);
-  dio_out(0), cycle(p); }
-
-// a whole transfer: request, turnaround, ack, then the data phase an ok ack owes. a wait or
-// fault skips it, and no answer at all clocks past where it would have been
-static uint32_t xfer(struct probe *p, uint32_t rq, uint32_t w, uint32_t *r, uint32_t *par) {
-  request(p, rq);
-  uint32_t ack = rbit(p);
-  ack |= rbit(p) << 1;
-  ack |= rbit(p) << 2;
-  if (ack == 1u && rq & 4u) {
-    uint32_t v = 0;
-    for (uint32_t i = 0; i < 32; i++) v |= rbit(p) << i;
-    *r = v, *par = rbit(p);
-    cycle(p), dio_out(1);
-    return ack; }
-  if (ack == 1u) { cycle(p), dio_out(1), wword(p, w); return ack; }
-  if (ack == 2u || ack == 4u) { cycle(p), dio_out(1); return ack; }
-  for (uint32_t i = 0; i < 33; i++) cycle(p);
-  dio_out(1);
-  return ack; }
-
-static void noack(struct probe *p, uint32_t rq, uint32_t w) {
-  request(p, rq);
-  for (uint32_t i = 0; i < 3; i++) cycle(p);
-  cycle(p), dio_out(1), wword(p, w); }
-
-// the half period in delay turns for a rate, and the rate those turns make
+// the half period in delay turns for a rate, never past it, and the rate those turns make
 static uint32_t rate(struct probe *p, uint32_t hz) {
-  uint32_t const want = hz ? sys_hz / hz : 0xFFFFFFFFu;
-  p->half = want > bit_cyc ? (want - bit_cyc) / (2u * loop_cyc) : 0;
-  return sys_hz / (bit_cyc + 2u * loop_cyc * p->half); }
+  uint32_t const want = hz ? (sys_hz + hz - 1u) / hz : 0xFFFFFFu;
+  p->half = want > p->bit ? ((want > 0xFFFFFFu ? 0xFFFFFFu : want) - p->bit) * 32u / p->loop : 0;
+  if (p->half && p->bit + p->half * p->loop / 32u < want) p->half++;
+  return sys_hz / (p->bit + p->half * p->loop / 32u); }
 
 // uart0 on gp0 and gp1, rx pulled up so an open line idles; clk_peri on clk_sys, so the
 // divisor reaches past the crystal's 750 kbaud
@@ -158,7 +134,7 @@ static void uart_init(void) {
 #endif
   }
   REG(CLK_PERI_CTRL) = 0;
-  spin(64);
+  spin(256);
   REG(CLK_PERI_CTRL) = CLK_PERI_ENABLE; }   // auxsrc 0, clk_sys
 
 // a cdc line coding on the uart: baud, stop bits (1.5 taken as 2), parity (mark and space by
@@ -172,9 +148,10 @@ static void uart_coding(uint8_t const lc[7]) {
   if (ib > 0xFFFFu) ib = 0xFFFFu, fb = 0;
   uint32_t h = (bits - 5u) << 5 | UART_LCR_H_FEN | (lc[4] ? UART_LCR_H_STP2 : 0);
   if (par) h |= UART_LCR_H_PEN | (par == 2 || par == 4 ? UART_LCR_H_EPS : 0) | (par >= 3 ? UART_LCR_H_SPS : 0);
-  REG(UART_CR) = 0;
-  while (REG(UART_FR) & UART_FR_BUSY) {}
-  REG(UART_LCR_H) = 0;
+  // from the block's reset: a uart turned off with bytes still to send stays busy for good
+  REG(RESETS_RESET + REG_SET) = RST_UART0;
+  REG(RESETS_RESET + REG_CLR) = RST_UART0;
+  while (!(REG(RESETS_RESET_DONE) & RST_UART0)) {}
   REG(UART_IBRD) = ib, REG(UART_FBRD) = fb, REG(UART_LCR_H) = h;   // lcr_h's write latches the divisor
   REG(UART_CR) = UART_CR_UARTEN | UART_CR_TXE | UART_CR_RXE; }
 
@@ -188,11 +165,32 @@ static void bridge(struct probe *p) {
   while (usb_uart_ready() && !(REG(UART_FR) & UART_FR_TXFF)) REG(UART_DR) = (uint32_t) usb_uart_getc();
   usb_uart_push(); }
 
+// cmsis-dap on the same pins
+static void nrst_low(int on) { REG(on ? SIO_GPIO_OE_SET : SIO_GPIO_OE_CLR) = PIN(nrst); }
+static uint32_t nrst_in(void) { return (REG(SIO_GPIO_IN) >> nrst) & 1u; }
+static uint32_t clk_in(void) { return (REG(SIO_GPIO_IN) >> swclk) & 1u; }
+static void idle(struct probe *p) { usb_poll(), bridge(p); }
+#include "dap.h"
+
+// a command waiting on either interface, run once its last reply has gone
+static void dap_turn(struct probe *p, struct dap *d) {
+  uint8_t in[64], out[64];
+  for (uint32_t k = 0; k < 2; k++) {
+    uint32_t const n = usb_dap_take(k, in), m = n ? dap_run(p, d, in, n, out) : 0;
+    if (m) usb_dap_put(k, out, m); } }
+
 // the answers go out when the host has nothing more waiting; the uart has its turn at every byte
 static int get(struct probe *p) {
   bridge(p);
   if (!usb_rx_ready()) usb_flush();
   while (!usb_rx_ready()) usb_poll(), bridge(p);
+  return usb_getc(); }
+
+// a command's first byte; the daps have their turn while none comes
+static int next(struct probe *p, struct dap *d) {
+  bridge(p);
+  if (!usb_rx_ready()) usb_flush();
+  while (!usb_rx_ready()) idle(p), dap_turn(p, d);
   return usb_getc(); }
 
 static uint32_t get32(struct probe *p) {
@@ -250,7 +248,8 @@ static void load(struct probe *p) {
 #endif
 
 int main(void) {
-  struct probe p = { 0, 0, 0, 0 };
+  struct probe p = { 0, 0, 0, 0, 1, 0, 0, 0 };
+  struct dap d = { 1, 0, 0, 100, 0, 0 };
   unsigned const pins[3] = { swclk, nrst, swdio };
   // the blocks it uses from their reset, whatever the rom left them in
   uint32_t const blk = RST_IO_BANK0 | RST_PADS_BANK0 | RST_TIMER | RST_UART0;
@@ -262,12 +261,12 @@ int main(void) {
   gpio_init(aux);
   REG(PADS_BANK0_GPIO(aux) + REG_CLR) = PADS_PUE | PADS_PDE;
   REG(SIO_GPIO_OUT_CLR) = PIN(nrst) | PIN(aux);
-  rate(&p, 1000000u);
+  gauge(&p), rate(&p, 1000000u);
   uart_init();
   { uint8_t lc[7]; usb_uart_coding(lc), uart_coding(lc); }
   usb_init();
   for (;;) {
-    int const c = get(&p);
+    int const c = next(&p, &d);
     if (c == 'T') {
       uint32_t const rq = (uint32_t) get(&p), w = rq & 4u ? 0 : get32(&p);
       uint32_t r = 0, par = 0, ack = 0;
