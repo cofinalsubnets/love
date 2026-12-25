@@ -421,7 +421,7 @@
       114 (help? ? s (ch-reply s (s 'pm) 0))
       103 (help? ? s (ch-reply s (s 'pm) 1))
       102 (help? ? s (ch-fwd s (s 'pm)))
-      63 (help? ? s (pins s 'view 'help 'pl ch-help 'ptop 0 'back 'pager 'opl (s 'pl)))))
+      63 (help? ? s (s 'pl @ pl (pins s 'view 'help 'pl ch-help 'ptop 0 'back 'pager 'opl pl)))))
  (ch-parts-key s c)
   (: lv (s 'parts) k (s 'pcur)
      (c @- s

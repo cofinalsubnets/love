@@ -2260,10 +2260,11 @@
        x (r dim)
        _ (? (t = x) (pins r 'gsign normal 'gorder normal 'gset 0.0)
             (t > x) (pins r 'gsign 1 'gset (r 'gstretch @ 0 0.0 ((t - x) / r 'gstretch)))
-            (pins r 'gorder (r 'gsign) 'gsign 2
-                    'gset (? (r 'gshrink = 0) 0.0
-                             (r 'gsign = normal && x - t > r 'gshrink) 1.0
-                             ((x - t) / r 'gshrink))))
+            (r 'gsign @ o
+              (pins r 'gorder o 'gsign 2
+                      'gset (? (r 'gshrink = 0) 0.0
+                               (o = normal && x - t > r 'gshrink) 1.0
+                               ((x - t) / r 'gshrink)))))
        _ (pins r dim w 'type (v ? hlist-node vlist-node) 'shift 0)
        u (S 'u)
        (u == hh ? [r (S 's)] (pin u 'link (r 'link), pin r 'link (hh 'link), [u (S 's)])))
