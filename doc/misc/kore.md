@@ -52,7 +52,7 @@ chown ln free); `-v` never does — GNU gives --version no short spelling, and t
 the tool's wherever it wants one. echo, test and `[` read no options at all and are not at
 the door; cook and lush answer both flags themselves, each with more to say than a synopsis.
 
-## the inventory (194 tools, 208 names)
+## the inventory (211 tools, 222 names)
 
 The `applets` tablet in kore.l; the aliases are make/cook, sh/lush, ls/dir/vdir,
 less/more, im/pngcat/jpegcat/gifcat and imless/pngless/jpegless/gifless (`im cat` and
@@ -85,13 +85,14 @@ carried and not baked).
 | expr.l, the little language | expr (arithmetic, the six comparisons, \| and &, and `:` over the BRE engine) |
 | patch.l, the diff read back | patch (unified only; -pN -R -i -o --dry-run, offsets, rejects) |
 | re.l, the matcher | grep (-nvclqhaixwFEo, -e stacking, -m) over the regex door, BRE or ERE; egrep and fgrep, grep -E and -F by their old names (kore.l) |
-| sed.l, the editor | sed (-n -E -i -e; s///gp, d, p, q; number/$/regex/range addresses) |
+| sed.l, the editor | sed (GNU's verbs but `e` `F` `v`; -n -E -r -s -u -z -i -l -e -f) |
+| lex.l, yacc.l, the generators | lex (a scanner spec to its tables), yacc (a grammar to LALR(1) tables) |
 | awk.l, the language | awk (patterns and actions, BEGIN/END, arrays, user functions) |
 | find.l, the walk | find (names, types, times, sizes, modes; -print0 -delete -exec ; and +; ( ) ! -a -o; the depths) |
 | proc.l, the processes and the world | env nohup nice renice setsid printenv sleep usleep kill xargs time ts date id whoami groups |
 | proc.l, the terminal | stty (GNU's three views and its settings, the combinations among them), microcom (a serial line and this terminal, byte for byte) |
 | proc.l, the host's utmp, read | who users pinky logname (glibc's, netbsd's utmpx and freebsd's utx.active; kore writes none) |
-| proc.l, the /proc family | ps free uptime pidof pgrep pkill killall pwdx |
+| proc.l, the /proc family | ps free uptime pidof pgrep pkill killall pwdx sysctl |
 | proc.l, the one-liners | cal hostname hostid dnsdomainname tty clear reset which timeout watch |
 | top.l | top (the process table, repainted; `-b` batch) |
 | proc.l, the privileged verbs | chroot (the root moved, then exec), mount (bare = /proc/self/mounts; `-t TYPE`, and `-o`: its flag words as bits, the rest -- `subvol=`, `size=` -- handed to the filesystem as its own text), umount (`-l` detaches), mkswap (linux's version 1 header), swapon (bare = /proc/swaps), swapoff |
@@ -210,18 +211,26 @@ i)` the leftmost-longest span at or after i as `(1 start end spans)`, the spans 
 took part as `([k start end]..)` — sed's food; `(refold m)` is m caseless. The engine is held to
 glibc and to GNU grep in test_libc; grep and sed are held to GNU in test_kore and test_refuzz.
 
-## sed-lite (src/apps/kore/sed.l)
+## sed (src/apps/kore/sed.l)
 
-Over the regex door. `sed [-nEi] [-e SCRIPT].. SCRIPT [FILE..]`: ;/newline-separated commands, each [ADDR[,ADDR]] VERB;
-addresses number/$/(BRE)/re/, ranges open-at-first close-at-later (numeric end at-or-before
-start = one line, like GNU); verbs p, d, q (one address), and s/RE/REPL/[g][p] with any
-delimiter — & and \1..\9 in the replacement, the POSIX empty-match rules exact (step after an
-empty replacement, DISCARD an empty match where the last one ended: `s/x*/-/g` on "xbz" is
-"-b-z-"). Input is the concatenated stream ($ = its last line); unreadable files
-complain-and-flow, exit 2; a bad script exits 1 (GNU's split). The pure floor (sparse, usub) is
-lawed; the whole face is smoked byte-identical vs GNU (a 12-script battery + -n + stdin + the
-error faces). Out of dialect, deliberately: GNU's empty-pattern reuse, \n in replacements, hold
-space.
+Over the regex door. `sed [-nErsuz] [-i[SUFFIX]] [-l N] [-e SCRIPT].. [-f FILE].. SCRIPT [FILE..]`,
+GNU's in every verb but `e` `F` `v`: the hold space (`g G h H x`), the many-line pattern space
+(`n N D P`), labels and branches (`: b t T`), text (`a i c`, on the line or past `\`), files (`r R w
+W`), `p d y = l z`, `q` and `Q` with a status, `{ }`, and s with `g p`, a match number, `I` and `w`.
+Addresses are number, `$`, `/re/`, `\cREc`, `/re/I`, `first~step`, and a second may be `+N` or `~N`;
+`0,/re/` tries the regex on line one; `!` turns either about. In the replacement &, \0..\9, \n, \t,
+characters by number and the case escapes \U \L \u \l \E; an empty match is discarded where the
+last one ended (`s/x*/-/g` on "xbz" is "-b-z-").
+
+A script compiles to closures, each command holding the ones after it, so a block is its body
+closed over what follows and a label is a name for a closure. A line whose source ended without a
+newline owes it, paid when something is written after. -i and -s make each file its own stream:
+numbers, hold and ranges start over. Unreadable files complain-and-flow, exit 2; a bad script
+exits 1, a file w cannot open or a label not there 4.
+
+The pure floor (sparse, usub) is lawed; the face is held to GNU in test/kore/sed.sh, and whole
+random scripts in test_refuzz. Not here, each refused as an invalid script: `e` `F` `v`, and s's
+`e` and `M`.
 
 ## the process tools (src/apps/kore/proc.l)
 
@@ -908,16 +917,14 @@ flag, and ed's `-x` and `-r`.
 
 ## not built
 
-Polish, as need arises: printf's `%a`, uniq -d/-u, cut -b, echo -e, seq over
-gems, sed y/N and the hold space, join -o, od's `-t f` and `-w`, date's spellings past
-`@SECONDS`, the checksums' `-b`/`--tag` output modes and `-c`'s `--quiet`/`--status` (a `-c`
-list written either way still READS here).
+Polish, as need arises: printf's `%a`, od's `-t f` and `-w`, date's weekday names (`next friday`),
+the checksums' `--tag`, written or read back by `-c`, and grep -P.
 Left out of the coreutils batch deliberately: `fmt` `pr` `csplit` `ptx` `numfmt` (each its own
 layout language, not another row).
 shred draws its pattern order from its own random numbers, as GNU's does, so the two agree on
 which passes are random and never on the order of the rest; watch has no `-d`, `-c` or `-p`;
 hostid and dnsdomainname ask /etc/hosts and the host's own addresses, never DNS.
-readelf reads no relocations, dynamic section, notes or dumps; dircolors spells LS_COLORS
+readelf reads no dynamic section, notes or dumps; dircolors spells LS_COLORS
 that kore's own ls does not yet read.
 Of xz, not yet: `-l`, writing `.lzma`, and the BCJ and delta filters (a stream using one is
 refused by name). The encoder's parse is one fast greedy one, near `xz -1`'s ratio at any
@@ -930,8 +937,7 @@ kore does not is the census's to say.
 
 ## the census (kore against the other userlands)
 
-Taken 2026-09-26; kore's column retaken and plan9port's added 2026-09-27; kore's `grap` and
-`chem` counted 2026-09-30. A row is a tool
+Taken 2026-09-26, plan9port's added 2026-09-27; kore's column retaken 2026-12-24. A row is a tool
 NAME and a mark says the implementation answers to it — the same reach as the inventory,
 nothing about flags (plan9port's `ls` or `grep` answers to the name in Plan 9's manner). Every
 tool kore has is a row, and so is every tool at least two of the others share; a name only
@@ -969,13 +975,13 @@ over the packages above; util-linux's column added 2026-09-27.
 
 | | kore | busybox | toybox | GNU | uutils | plan9port | util-linux |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
-| names | 211 | 389 | 239 | 191 | 107 | 260 | 136 |
-| shared with kore | | 173 | 145 | 136 | 101 | 50 | 15 |
-| carried by no one else | 12 | 136 | 25 | 47 | 0 | 200 | 75 |
+| names | 223 | 389 | 239 | 191 | 107 | 260 | 136 |
+| shared with kore | | 176 | 147 | 136 | 101 | 52 | 17 |
+| carried by no one else | 19 | 136 | 25 | 47 | 0 | 198 | 75 |
 
 What at least three of the other six carry and kore does not: `blkdiscard`, `blkid`,
 `blockdev`, `chrt`, `dmesg`, `eject`, `fallocate`, `flock`, `fmt`, `fsfreeze`, `hwclock`,
-`ionice`, `linux32`, `logger`, `login`, `losetup`, `nsenter`, `pivot_root`, `pr`,
+`ionice`, `linux32`, `logger`, `losetup`, `nsenter`, `pivot_root`, `pr`,
 `rfkill`, `rtcwake`, `su`, `switch_root`, `taskset`, `uncompress`,
 `unshare`.
 
@@ -1046,7 +1052,7 @@ What at least three of the other six carry and kore does not: `blkdiscard`, `blk
 | `fallocate` |  | ✓ | ✓ |  |  |  | ✓ |
 | `false` | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |
 | `fat` | ✓ |  |  |  |  |  |  |
-| `fdisk` |  | ✓ |  |  |  |  | ✓ |
+| `fdisk` | ✓ | ✓ |  |  |  |  | ✓ |
 | `fgrep` | ✓ | ✓ | ✓ | ✓ |  |  |  |
 | `file` |  |  | ✓ |  |  | ✓ |  |
 | `find` | ✓ | ✓ | ✓ | ✓ |  |  |  |
@@ -1100,13 +1106,14 @@ What at least three of the other six carry and kore does not: `blkdiscard`, `blk
 | `killall5` |  | ✓ | ✓ |  |  |  |  |
 | `ld` | ✓ |  |  | ✓ |  |  |  |
 | `less` | ✓ | ✓ |  |  |  |  |  |
+| `lex` | ✓ |  |  |  |  | ✓ |  |
 | `lift` | ✓ |  |  |  |  |  |  |
 | `link` | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |
 | `linux32` |  | ✓ | ✓ |  |  |  | ✓ |
 | `linux64` |  | ✓ |  |  |  |  | ✓ |
 | `ln` | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |
 | `logger` |  | ✓ | ✓ |  |  |  | ✓ |
-| `login` |  | ✓ | ✓ |  |  |  | ✓ |
+| `login` | ✓ | ✓ | ✓ |  |  |  | ✓ |
 | `logname` | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |
 | `look` |  |  |  |  |  | ✓ | ✓ |
 | `losetup` |  | ✓ | ✓ |  |  |  | ✓ |
@@ -1155,6 +1162,7 @@ What at least three of the other six carry and kore does not: `blkdiscard`, `blk
 | `objcopy` | ✓ |  |  | ✓ |  |  |  |
 | `objdump` | ✓ |  |  | ✓ |  |  |  |
 | `od` | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |
+| `openssl` | ✓ |  |  |  |  |  |  |
 | `openvt` |  | ✓ | ✓ |  |  |  |  |
 | `partprobe` |  | ✓ | ✓ |  |  |  |  |
 | `passwd` |  | ✓ |  |  |  | ✓ |  |
@@ -1217,6 +1225,9 @@ What at least three of the other six carry and kore does not: `blkdiscard`, `blk
 | `sort` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  |
 | `split` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  |
 | `ssh` | ✓ |  |  |  |  |  |  |
+| `ssh-copy-id` | ✓ |  |  |  |  |  |  |
+| `ssh-keygen` | ✓ |  |  |  |  |  |  |
+| `ssh-keyscan` | ✓ |  |  |  |  |  |  |
 | `sshd` | ✓ |  |  |  |  |  |  |
 | `stat` | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |
 | `stdbuf` |  |  |  | ✓ | ✓ |  |  |
@@ -1230,7 +1241,7 @@ What at least three of the other six carry and kore does not: `blkdiscard`, `blk
 | `swapon` | ✓ | ✓ | ✓ |  |  |  | ✓ |
 | `switch_root` |  | ✓ | ✓ |  |  |  | ✓ |
 | `sync` | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |
-| `sysctl` |  | ✓ | ✓ |  |  |  |  |
+| `sysctl` | ✓ | ✓ | ✓ |  |  |  |  |
 | `tac` | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |
 | `tail` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  |
 | `tar` | ✓ | ✓ | ✓ | ✓ |  | ✓ |  |
@@ -1265,6 +1276,7 @@ What at least three of the other six carry and kore does not: `blkdiscard`, `blk
 | `unshare` |  | ✓ | ✓ |  |  |  | ✓ |
 | `unxz` | ✓ | ✓ |  |  |  |  |  |
 | `unzip` |  | ✓ |  |  |  | ✓ |  |
+| `unzstd` | ✓ |  |  |  |  |  |  |
 | `uptime` | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |
 | `users` | ✓ |  |  | ✓ | ✓ |  |  |
 | `usleep` | ✓ | ✓ | ✓ |  |  |  |  |
@@ -1286,8 +1298,11 @@ What at least three of the other six carry and kore does not: `blkdiscard`, `blk
 | `xxd` | ✓ | ✓ | ✓ |  |  |  |  |
 | `xz` | ✓ | ✓ |  |  |  |  |  |
 | `xzcat` | ✓ | ✓ |  |  |  |  |  |
+| `yacc` | ✓ |  |  |  |  | ✓ |  |
 | `yes` | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |
 | `zcat` | ✓ | ✓ | ✓ | ✓ |  | ✓ |  |
+| `zstd` | ✓ |  |  |  |  |  |  |
+| `zstdcat` | ✓ |  |  |  |  |  |  |
 
 The names only one carries:
 
@@ -1316,14 +1331,14 @@ The names only one carries:
   `gprofng-gmon` `gzexe` `m4` `rcp` `rlogin` `rlogind` `rsh` `rshd` `sdiff` `talk`
   `talkd` `zcmp` `zdiff` `zegrep` `zfgrep` `zforce` `zgrep` `zless` `zmore` `znew`
 * **uutils alone** (0): none
-* **plan9port alone** (200): `"` `""` `9660srv` `9ar` `9c` `9fs` `9import` `9l` `9p` `9pfuse`
+* **plan9port alone** (198): `"` `""` `9660srv` `9ar` `9c` `9fs` `9import` `9l` `9p` `9pfuse`
   `9pserve` `9term` `B` `E` `Getdir` `Mail` `Netfiles` `acid` `acidtypes` `acme` `acmeevent`
   `adict` `aescbc` `asn12dsa` `asn12rsa` `astro` `auxclog` `auxstats` `awd` `bmp` `bundle`
   `calendar` `cb` `cleanname` `clock` `cmapcube` `colors` `compress` `core` `crop` `db`
   `delatex` `deroff` `devdraw` `dial` `dict` `disknfs` `dns` `dnsdebug` `dnsquery` `dnstcp`
   `doctype` `dsa2pub` `dsa2ssh` `dsagen` `dsasign` `dump9660` `eqn` `factotum` `fontsrv`
   `fortune` `freq` `fsize` `g` `getflags` `gif` `graph` `gview` `hget` `hist` `hoc`
-  `htmlfmt` `htmlroff` `ico` `idiff` `img` `import` `ipso` `jpg` `label` `lc` `lex` `listen1`
+  `htmlfmt` `htmlroff` `ico` `idiff` `img` `import` `ipso` `jpg` `label` `lc` `listen1`
   `lookman` `macedit` `mapd` `mk` `mk9660` `mklatinkbd` `mntgen` `mtime` `namespace`
   `ndbipquery` `ndbmkdb` `ndbmkhash` `ndbmkhosts` `ndbquery` `netfileget` `netfileput`
   `netfilestat` `netkey` `news` `nobs` `nroff` `osxvers` `p` `page` `paint` `pbd` `pemdecode`
@@ -1335,7 +1350,7 @@ The names only one carries:
   `tcs` `togif` `toico` `topng` `toppm` `tpic` `tr2post` `tref` `troff` `troff2html`
   `troff2png` `tweak` `u` `units` `unmount` `unutf` `unvac` `usage` `vac` `vacfs` `vbackup`
   `vcat` `vmount` `vmount0` `vnfs` `vwhois` `web` `win` `wintext` `winwatch` `wmail` `xd`
-  `xshove` `yacc` `yesterday` `yuv` `zerotrunc` `zip`
+  `xshove` `yesterday` `yuv` `zerotrunc` `zip`
 * **util-linux alone** (75): `addpart` `agetty` `bits` `blkpr` `blkzone` `cfdisk` `chcpu`
   `chfn` `chmem` `choom` `chsh` `colcrt` `colrm` `copyfilerange` `coresched` `ctrlaltdel`
   `delpart` `enosys` `exch` `fadvise` `fincore` `findmnt` `fsck.cramfs` `getino` `hardlink`

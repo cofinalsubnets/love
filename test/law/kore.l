@@ -501,7 +501,9 @@
       (two? (sp "s/a/b/g; 3p")) (two? (sp "2 p")) (two? (sp "s|/|_|"))
       (#<>(sp "p;p;p") = 3)
       !(sp "s/a") !(sp ",")                                      ; unterminated s; a legless ,
-      !(sp "2,3q") !(sp "x") !(sp "s/a/b/x")                     ; q takes one address; unknown verb/flag
+      !(sp "2,3q") !(sp "k") !(sp "s/a/b/x")                     ; q takes one address; unknown verb/flag
+      (<><<>(sp "2,4{p;d}") = '(ln 4)) !(sp "0,3p") !(sp "+2p")   ; 0 wants a regex behind it, + a first address
+      (#(<<>(sp "/a/{p;/b/{d;p}}") 3) = 2)                       ; a block's commands are its payload
       !(sp "s/a\\{/b/")                                          ; the regex dialect refuses through
       ; the dialect reaches an address and an s alike
       (two? (sp "s/\\(a\\|b\\)/x/")) (two? (sparse "s/(a|b)/x/" 1))
