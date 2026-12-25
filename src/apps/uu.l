@@ -919,9 +919,9 @@
       v (pin ELH 2 was, el-vof (el-env en d) ['lam z t])
     (el-esc d0 d d v ? 0 (el-solve g v)))
    (el-env en d) (: (go j) (j < d ? ([(el-fresh j) ['nv j]] . go (j + 1)) en) (go 0))
-   ; a level the match went under may not leave it
+   ; a level the match went under may not leave it. a name brings one only by its operands
    (el-esc d0 d e v0)
-   (: v (ung v0)
+   (: v (gl? v0 && !(any (el-esc d0 d e) (gargs v0)) ? 0 (ung v0))
     (v @ ['nv j] (charm? j && d0 <= j && j < d)
          ('clo . f . _) (el-esc d0 d (e + 1) (f ['nv e]))
          (two? v && (el-esc d0 d e <v || el-esc d0 d e >v))))
@@ -1332,8 +1332,9 @@
        (<u = 'na) (el-res (u 1) @ ['lam _] (el-vmetas d (el-app (el-res (u 1)) (u 2)))
                     (el-cat (el-vmetas d (u 1)) (el-vmetas d (u 2))))
        (catmap (el-vmetas d) >u)))
+   ; an unknown left in a value: a name brings one only by its operands
    (el-vopen? d v)
-   (: u (el-res v)
+   (: u (gl? v && !(any (el-vopen? d) (gargs v)) ? 0 (el-res v))
     (? (atom? u) 0
        (<u = 'nv) (el-meta? u)
        (<u = 'clo) (el-vopen? (d + 1) (<>u ['nv d]))
