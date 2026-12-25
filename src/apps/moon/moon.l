@@ -648,11 +648,11 @@
    ; which names the others by index: (base name enc size) (ptr size j) (arr j n) (struct name size
    ; members union?) (decl name) (fn j) (unspec name) (enum name j size ((name value)..)), j () for
    ; void, an untagged enum's name (); a member (name j off), a bit-field's (name j off bitoff width).
-   ; vars ((name j external?)..) the unit's globals, sigs a function's (ret ((param j)..)) by name,
+   ; vars ((name j external?)..) the unit's globals less its thread-locals, which have no one address, sigs a function's (ret ((param j)..)) by name,
    ; lv its scopes (gen's dlfin) by name, the types by index. ed: what parse's enum seam erased
    ; (elay), so an enum keeps its own type; a local takes its declared one only where its function
    ; declared that name once, and the type gen laid is that one's erased
-   (dwtys w stag0 ast0 svars sigs0 lv ed)
+   (dwtys w stag0 ast0 svars sects sigs0 lv ed)
     (: ast (two? ed ? (ed 0) ast0) stag (two? ed ? (ed 1) stag0) sigs (two? ed ? (ed 2) sigs0)
        its (two? ed ? (ed 3) {}) lts (two? ed ? (ed 4) {})
        (lty fn in n ty) (peep (peep lts (two? in ? <in fn) {}) n () @ () ty 'clash ty
@@ -678,7 +678,7 @@
            (enty? ty) ['enum (string? (ty 1) ? <(split "#" (ty 1))) (ix (ty 2)) (peep base (ty 2) [0 0 0] 2) (peep its (ty 1) ())]
            (peep base ty () @ () ['unspec (show ty)] b ('base . b)))
        fs (ast 1)
-       vs (catmap (f \ f @ ('gdecl ds) (map (d \ [<d (ix (d 1)) !(peep svars <d 0)]) (filter (d \ !(fn? (d 1))) ds)) _ ()) fs)
+       vs (catmap (f \ f @ ('gdecl ds) (map (d \ [<d (ix (d 1)) !(peep svars <d 0)]) (filter (d \ !(fn? (d 1)) && sects <d != ".tdata") ds)) _ ()) fs)
        sg (foldl (\ t f (f @ ('fn . nm . ps . _) (pin t nm [(ix <(peep sigs nm ['void])) (map (p \ [<p (ix (p 1))]) ps)
                                                           (f 3 @ ('blk (('loc . fl . ln . _) . _)) [fl ln] _ ())]) _ t)) {} fs)
        lt (foldl (\ t f (pin t <f [(map ([k par bs in sp] \ [k par (map ([n h ty] \ [n h (ix (lty <f in n ty))]) bs) in sp]) (f 1)) (f 2)])) {} lv)
@@ -725,7 +725,7 @@
                  asmax [(at 2 + asmlocs <at) (5 < #at ? (at 5) ()) (6 < #at ? (at 6) ())
                           ((7 < #at && (dotS? src || dots? src) ? (at 7 0) ()) + mark) (7 < #at ? (at 7 1) ())
                           ; -g: the unit, its dir, whether .eh_frame serves its unwind, and its types
-                          (dbg ? [src (cwd 0) (ua || us) (dwtys (hf tgt 'w64 ? 8 4) stag ast svars sigs dlv edbg)])
+                          (dbg ? [src (cwd 0) (ua || us) (dwtys (hf tgt 'w64 ? 8 4) stag ast svars sects sigs dlv edbg)])
                           ; the asm's .cfi_ frames, its .loc rows, its file name and commons
                           (8 < #at ? (at 8) ()) (9 < #at ? (at 9) ()) (10 < #at ? (at 10) ())]
                  ; arm32 has no local func symbols
@@ -851,8 +851,11 @@
            ("\t.section \(nm),\"\(fl)\",\(at)\(ty)" + (0 < (f & 16) ? ",\(show (h 8))" "") + "\n"
             + "\t.p2align \(show (log2 (h 7)))\n.Lsec\(i):\n" + join "" (go 0 () ())))
        keep (filter (i \ (secs i) 1 @ t (!(elem t [0 2 3 4 9 17]) && sname (secs i) != ".shstrtab")) ^shn)
-       ; a weak name defined nowhere here is still weak
-       weak (catmap (y \ y 2 = 0 && ((y 1) >> 4) = 2 ? ["\t.weak \(y 0)\n"] ()) syms)
+       ; a weak name defined nowhere here is still weak, and a thread-local one still that
+       weak (catmap (y \ (? (y 2 != 0) ()
+                                 (((y 1) >> 4) = 2) ["\t.weak \(y 0)\n"]
+                                 (((y 1) & 15) = 6) ["\t.type \(y 0),\(at)tls_object\n"]
+                                 ())) syms)
        (join "" (weak + map sect keep)))
    (cc-obj src dst (t @ {'tgt tgt}))
     (pin cppdeps 'l (), pin asmtx 'on (t 'S), pin asmtx 'l (),

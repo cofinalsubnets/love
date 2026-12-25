@@ -103,11 +103,11 @@
    ; __attribute__((..)) / _Alignas(..) balance-skip their parens. __extension__ is not one:
    ; it leads a declaration or a member's, or an operand, as gcc takes it
    qualkw '(const volatile restrict register auto inline extern static)
-   ; _Alignof is an operator: a skip would eat its operand. _Thread_local skips:
-   ; no threads, so a thread-local is the one static object
+   ; _Alignof is an operator: a skip would eat its operand. leadthr? reads _Thread_local
    qualid '("__attribute__" "__inline" "__inline__" "__restrict" "__restrict__"
             "__volatile__" "__volatile" "__const" "__const__" "_Noreturn" "_Alignas"
             "_Thread_local" "__thread")
+   thrid '("_Thread_local" "__thread")
    ; typeof, and C23's typeof_unqual, which drops the operand's top-level mask.
    ; `typeof` is not reserved in C11, so an object of that name reads as a declaration
    tyofid '("__typeof" "__typeof__" "typeof" "__typeof_unqual__" "typeof_unqual")
@@ -356,7 +356,7 @@
    (leadkw? ps ts k)
     (atom? ts ? ()
        (<ts @ t
-          (? (tkw? t k) 1
+          (? (tkw? t k || k = 'thread && tkk t = 'id && elem (tkv t) thrid) 1
              (tkk t = 'kw && elem (tkv t) tyspec) (leadkw? ps >ts k)
              (qual? t) (leadkw? ps (qskip ts) k)
              ; a typedef name is a specifier: `uint32_t const x`, and so is a tag head with its
@@ -373,6 +373,15 @@
    ; a block-scope `static` local is laid in .bss, not a stack slot
    (leadstatic? ps ts) (leadkw? ps ts 'static)
    (leadextern? ps ts) (leadkw? ps ts 'extern)
+   ; `_Thread_local` or `__thread` among the specifiers: 1 where each thread gets a copy (the section
+   ; ".tdata" marks the name for gen), () where the target starts no thread and one object serves,
+   ; or a string, the refusal: a typedef, or a target that starts threads and has no thread-local lowering
+   (leadthr? ps ts)
+    (? !(peep ps 'thrs ()) ()
+       !(thrat? ps ts) ()
+       (leadkw? ps ts 'typedef) "'_Thread_local' on a typedef"
+       (ps 'tgt @ ('x64 || 'a64) 1 ('i386 || 'rv64 || 'rv32 || 't32a || 'mips) "thread-local storage is not carried on \(ps 'tgt)" _ ()))
+   (thrat? ps ts) (peep ps 'thrs () && leadkw? ps ts 'thread)
    (leadregister? ps ts) (leadkw? ps ts 'register)
    ; a file-scope `register T nm asm("R")`, GNU's global register variable: no storage laid.
    ; caught before patt, which would skip the asm name and rename the object in silence
@@ -1000,6 +1009,7 @@
        (moon? ps && plabel? ts && !(tkbty? ps <ts))
         (tkv <ts @ nm
            (two? (want >ts ":") ? (pmembers ps >>ts ([nm 'label] . acc))))
+       (thrat? ps ts) (clblame "'_Thread_local' on a member")
        (pbty ps ts @ br
           (atom? br ? ()
              (: bty <br ts2 <>br
@@ -1395,6 +1405,7 @@
    ; the widest ask in a specifier run, a typedef's alignment counted as one; 0 for none
    (specask ps ts) (specasks ps ts @ r (max <r <>r))
    ; what a typedef's run gives it: its own ask, which may lower, else its typedef name's
+   (tdbty ps ts) (thrat? ps ts ? (clblame "'_Thread_local' on a typedef") (pbty ps ts))
    (tdrun ps ts) (specasks ps ts @ r (0 < <r ? <r <>r))
    ; a declarator's type is the run's own (or an array of it), not a pointer or function to it
    (tdbase? ty base) (: t (qbare ty) (? (t = qbare base) 1 (arr? t) (tdbase? <>t base) ()))
@@ -2610,12 +2621,15 @@
        stat (leadstatic? ps ts)                          ; block-scope `static` -> ('sdecl ..), laid in .bss
        ; block-scope `extern` declares the file-scope object: no slot, no local name
        ext (leadextern? ps ts)
+       thr (leadthr? ps ts)
        regv (leadregister? ps ts)
        (atom? br ? ()
           (: base <br ts0 <>br
              lal (specasks ps ts)   ; an ask among the specifiers, every declarator's, and its typedef's
-             sct (stat ? (secat? ts @ sc (string? sc ? sc (secat? (tyattr ts0)))))   ; a block static's section, past a tag body too
-             (peekp ts0 ";" ? [['decl ()] >ts0]   ; a bare definition (struct S {..};)
+             sct (? !stat () (thr = 1) ".tdata" (secat? ts @ sc (string? sc ? sc (secat? (tyattr ts0)))))   ; a block static's section, past a tag body too
+             (? (string? thr) (clblame thr)
+                (thr && !stat && !ext) (clblame "a block's '_Thread_local' object is 'static' or 'extern'")
+                (peekp ts0 ";") [['decl ()] >ts0]   ; a bare definition (struct S {..};)
                 (: (one ts2)
                     (pdtora ps ts2 base <>lal @ dr
                        (atom? dr ? ()
@@ -2690,7 +2704,7 @@
                                                      (al . >e)))))
                                    xs (map xal es)
                                    (gox l) (atom? l ? 1
-                                              (pin (ps 'globals) <<l <><l, gox >l))
+                                              (pin (ps 'globals) <<l <><l, (thr ? (pin (ps 'sects) <<l ".tdata")), gox >l))
                                    (pin ps 'hoist (['xdecl xs] . ps 'hoist),
                                     gox xs)),
                               two? rest ? [[(stat ? 'sdecl 'decl) (ext ? () es)] rest]))))
@@ -3050,6 +3064,7 @@
        (two? ts && tkw? <ts 'void && peekp >ts ")") [() >>ts ()]
        ; a name no type holds, not alone in its place, is gcc's unknown type name
        !(tyat? ps ts) (idat? ts && !(peekp >ts ",") && !(peekp >ts ")") ? (clblame "unknown type name '\(tkv <ts)'") ())
+       (thrat? ps ts) (clblame "'_Thread_local' on a parameter")
        (pbty ps ts @ br
           (atom? br ? ()
              (: dr (pdtora ps <>br <br <>(specasks ps ts))
@@ -3441,6 +3456,7 @@
    (ptop ps ts)
     (hdhits ts @ hw
      ((peep ps 'curstat () ? () (leadstatic? ps ts ? (pin ps 'curstat 1))),
+      (peep ps 'curthr () ? () (leadthr? ps ts @ th (th ? (pin ps 'curthr th)))),
       pinat ps ts hw,
       ; C99 inline: plain `inline` lays no external definition, `extern inline` does;
       ; gnu_inline (gnu89's) the other way about
@@ -3478,6 +3494,7 @@
        (two? ts && idv? <ts "__extension__") (ptop9 ps >ts)
        (sassert? ts) (pstatic ps ts)
        (asmid? <ts) (ptasm ps ts)
+       (string? (peep ps 'curthr ())) (clblame (ps 'curthr))
        ; a leading __attribute__((..)): ptop's entry scans read the whole form, so skip it
        (pattr ts != ts) (pin ps 'lmode (modeat ps ts), ptop ps (pattr ts) @ r (pin ps 'lmode (), r))
        ; an init-less gdecl under a leading `extern` becomes ('xdecl pairs): no storage laid
@@ -3491,7 +3508,7 @@
                                     (initless? >prs))
                  (initless? <><r ? [['xdecl <><r] <>r] r))))
        (tkw? <ts 'typedef)
-        (pbty ps >ts @ br
+        (tdbty ps >ts @ br
            (atom? br ? () (tdeflist ps <br <>br (tdrun ps >ts))))
        (pin ps 'tagdef (), pbty ps ts @ br
           (atom? br ? ()
@@ -3657,6 +3674,7 @@
    ; its initializer (6.9.2p1), a tentative one none
    (redecl ps f)
     (? (peep ps 'tdclash ()) (ps 'tdclash @ tc (pin ps 'tdclash (), tc))
+       (peep ps 'curthr () && elem <f '(fn proto)) "'_Thread_local' on a function, '\(<>f)'"
        (<f = 'fn)
         (: hard (peep ps 'curstat () || peep ps 'curlink () = 'ext)
            (peep (ps 'fdefs) <>f () = 'hard ? "redefinition of '\(<>f)'"
@@ -3665,7 +3683,9 @@
        (: (go prs) (atom? prs ? ()
                      (<prs @ pr
                         (peep (ps 'globals) <pr () @ old
-                           (? (two? pr && old && <>pr && tyclash? old <>pr) "conflicting types for '\(<pr)'"
+                           (? (old && !!(peep ps 'curthr ()) != !!(peep (ps 'sects) <pr () = ".tdata"))
+                               "'\(<pr)' is declared both thread-local and not"
+                              (two? pr && old && <>pr && tyclash? old <>pr) "conflicting types for '\(<pr)'"
                               (<f = 'gdecl && two? pr && two? >>pr && two? <>>pr)
                                (peep (ps 'gdefs) <pr () ? "redefinition of '\(<pr)'"
                                   (pin (ps 'gdefs) <pr 1, go >prs))
@@ -3696,6 +3716,8 @@
                    ((idv? <l "vector_size" || idv? <l "__vector_size__") && two? >l && tp? <>l "(") 1
                    (mdw? >l))
        _ (mdw? toks ? () (pin ps 'nomode 1))
+       ; likewise a unit with no thread-local
+       _ (any (t \ two? t && tkk t = 'id && elem (tkv t) thrid) toks ? (pin ps 'thrs 1))
        ; note the completed form's attributes per declared name, then clear the stashes
        (note f)
         (: _ (elem <f '(gdecl xdecl) ?         ; register file-scope names -> types (ptype's global fallback)
@@ -3716,11 +3738,12 @@
             sc && fnp ? (pin (ps 'sects) <>f sc),
             an && fnp ? (pin (ps 'aligns) <>f an),
             (ps 'curpfe @ pf (two? pf && fnp ? (pin (ps 'pfes) <>f pf))),
+            (peep ps 'curthr () && elem <f '(gdecl xdecl) ? (map (p \ pin (ps 'sects) <p ".tdata") <>f)),
             <f = 'gdecl && (st || sc || 0 < va) ?
               (: (go2 prs) (atom? prs ? 1
                               (<<prs @ nm
                                  (st ? (pin (ps 'svars) nm (ps 'curused ? 'used 1)),
-                                  sc ? (pin (ps 'sects) nm sc),
+                                  sc && !(peep ps 'curthr ()) ? (pin (ps 'sects) nm sc),
                                   (max an0 (tdbase? <><prs (ps 'curtdbase) ? td 0)) @ a (0 < a ? (pin (ps 'aligns) nm a)),
                                   go2 >prs)))
                  (go2 <>f)),
@@ -3755,6 +3778,7 @@
             pin ps 'curlink (),
             pin ps 'curkwi (),
             pin ps 'curstat (),
+            pin ps 'curthr (),
             pin ps 'curalias (),
             pin ps 'curweak (),
             pin ps 'curhid (),

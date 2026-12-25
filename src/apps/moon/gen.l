@@ -93,7 +93,7 @@
        ; under t2pm's list a local lies below it
        (at o) (: o2 (? (o < 0 - <sh) (o - <>sh) o) ((o2 < 0 ? (o2 - g 'dlpm) o2) - ln))
        (home b) (b @ ([_ 'm o ty] && ln) [['f (at o)] ty] ([_ 'p o ty] && ln) [['d (at o)] ty]
-                     [_ 'g l ty] [['g l] ty] ([_ 'v v ty] && ln && !(two? v)) [['v v] ty] _ [() (last b)])
+                     ([_ 'g l ty] && !(tls? g l)) [['g l] ty] ([_ 'v v ty] && ln && !(two? v)) [['v v] ty] _ [() (last b)])
        (pin g 'dlv ([nm (map ([k par bs in sp] \ [k par (map (b \ (<b . home b)) bs) in sp]) (g 'dlsc))
                   (map ([k st] \ [k (map ([v h] \ [v (h @ ['f o] ['f (at o)] _ h)]) st)]) (g 'dlst))] . g 'dlv)))
    ; the frame base's distance under the cfa, () where no cfa is described
@@ -1213,7 +1213,7 @@
        _ (arm xops (g \ f \ [[<>>f <>>>f] [<>f] 1]))
        _ (arm x4ops (g \ f \ [[<>f <>>f <>>>f] [<>f] 1]))
        _ (arm m4ops (g \ f \ [[<>f <>>f] [<>f] 1]))
-       _ (arm '(la laa lapool lapm) (g \ f \ [() [<>f] 1]))
+       _ (arm '(la tpa laa lapool lapm) (g \ f \ [() [<>f] 1]))
        _ (arm '(set) (g \ f \ [() [<>>f] 1]))
        _ (arm '(cmov) (g \ f \ [[<>>f <>>>f] [<>>f] 1]))
        _ (arm '(cmp cmpc test cmpb cmp4) (g \ f \ [(rg1 <>f + rg1 <>>f) () ()]))
@@ -2779,13 +2779,16 @@
                     '& (a & b) '| (a | b) '^ (a ^ b)
                     'no)))
        'no))
+   ; a thread-local: its section is the thread's template (parse.l pins it)
+   (tls? g nm) (g 'sects @ t (tablet? t && (t nm = ".tdata" || t (show nm) = ".tdata")))
    ; a constant lvalue at image time -> (label byteoffset type) | 'no: a global, *(const ptr),
    ; or a .member off either; the type threads so the next .member scales
    (imlval g e)
     (<e @ 'var
             (g 'fns <>e ? [(name <>e) 0 (fnty g <>e)]   ; a function is its address
                (peep (g 'glob) <>e 0 @ en               ; glob = (label type init)
-                (two? en ? [<en 0 <>en] 'no)))
+                ; a thread-local has no one address
+               (two? en && !(tls? g <>e) ? [<en 0 <>en] 'no)))
            'deref
             (imaddr g <>e @ p (p @ 'no 'no [<p <>p <><>>p]))
            'str (imaddr g e @ a [<a 0 ['arr (gchar g) (tally <>e + 1)]])   ; &"s": the literal's array
@@ -2844,7 +2847,8 @@
         (peep (g 'fns) <>e () ? [(intern <>e) 0 ['ptr (fnty g <>e)]]
            (peep (g 'glob) <>e 0 @ en
               ; neither a function nor a global: pin 'undecl (as cgfn does) so the diagnostic names it
-              (!(two? en) ? (pin g 'undecl <>e, 'no)
+              (? !(two? en) (pin g 'undecl <>e, 'no)
+                 (tls? g <>e) 'no
                  (<>en @ ty (arr? ty ? [<en 0 ['ptr <>ty]] [<en 0 ['ptr ty]])))))
        'addr
         (imlval g <>e @ lv (lv @ 'no 'no [<lv <>lv ['ptr <>>lv]]))
@@ -5494,8 +5498,11 @@
     (: sects (g 'sects || {})
        consts (g 'consts || {})
        memo (g 'romemo || {})
+       ; a thread-local of zeros rides .tbss, any other .tdata
        (strm nm) (sects nm @ s
-                    (s ? s ".data"))
+                    (? (tls? g nm) (<>>(peep (g 'glob) nm 0) @ init (!(two? init) || zero? nm init) ? ".tbss" ".tdata")
+                       s s
+                       ".data"))
        ; an uninitialized global rides .bss unless it names its own section, as does one whose
        ; initializer images to zeros (gcc's and clang's lay); a const one stays a .rodata candidate
        (bss? nm) (!(sects nm) && (<>>(peep (g 'glob) nm 0) @ init (!(two? init) || !(consts nm) && zero? nm init)))
@@ -5577,7 +5584,7 @@
                       (: ge (peep (g 'glob) <gs 0)
                          b (image1 <gs <>ge <>>ge)
                          (!(bad? b) && ro? <gs b ? (go >gs))))
-           (go (g 'globs)))
+           (elem nm '(".tdata" ".tbss") ? () (go (g 'globs))))
        ; the other section names, first-seen in declaration order
        xnames (: (go gs acc) (!(two? gs) ? (rev acc)
                                 (strm <gs @ s
@@ -5621,7 +5628,7 @@
    ; ..narrowed over a laid body's forms: an opcode is never a reference, and a register's spelling
    ; (r8, f0, sp) is one only at an op's label operand (cg-labpos) or in a form holo lays whole: a
    ; static named r8 dies unless a call, jmp or la names it. a label op missing here scares undef-label
-   cg-labpos {'call [1] 'jmp [1] 'jmp8 [1] 'br [2] 'br8 [2] 'la [2] 'lapm [2] 'lar [2] 'lia [2] 'l32r [2]
+   cg-labpos {'call [1] 'jmp [1] 'jmp8 [1] 'br [2] 'br8 [2] 'la [2] 'tpa [2] 'lapm [2] 'lar [2] 'lia [2] 'l32r [2]
               'ldsdl [2] 'mulo [5] 'jmpt [2 3]
               'ldg [2] 'ldg1 [2] 'ldgu1 [2] 'ldgb [2] 'stg [1] 'stg1 [1]}
    cg-wholeops '(raw addr fix)

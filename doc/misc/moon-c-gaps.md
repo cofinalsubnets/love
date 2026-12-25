@@ -39,6 +39,8 @@ What stands between here and freestanding C11:
 
 | construct | probe and message |
 |---|---|
+| `_Thread_local` past x64 and a64 | `static _Thread_local int x;` on i386, rv64, rv32, hosted t32 or mips: `thread-local storage is not carried on rv64`. The targets that start no thread lay the one plain object |
+| a thread-local in a shared object | `-shared` over any `_Thread_local`: `link-tls`; only local exec is laid, an executable's |
 | `_Atomic` | `_Atomic int a;` — `parse error near _Atomic` |
 | a VLA with an initializer | `int a[n] = {0};` — `parse error near ;`. C's own rule, not a gap |
 | `_Pragma("pack(..)")` | stays in the stream and refuses at parse; `#pragma pack` is read (below) |

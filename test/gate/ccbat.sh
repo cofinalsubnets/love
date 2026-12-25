@@ -151,10 +151,9 @@ case $tgt in
       283-splitsexpr 298-malloc-wrap 300-aligned-alloc 301-free-checks 302-realloc-grow 303-arena-churn
       304-size-classes 315-alloca-stack 345-jmpsave 348-libcmore 353-intuint 354-idioms 355-cplxarg
       356-vafnval 390-qualon"
-    # clang refuses these here; it folds a long shifted past 31 as gcc does not (152, 378), and a
-    # _Thread_local of its own wants a tp the board never sets (142)
+    # clang refuses these here; it folds a long shifted past 31 as gcc does not (152, 378)
     nogcc="72-quals 95-libcfill 140-fsuffix 176-cleanup 268-overflow-p 269-builtin-alloca 308-negnan
-      311-coldsplit 315-rgnnest 375-splitcall 380-initcover 383-vfpimm 385-packedinit 142-syntax
+      311-coldsplit 315-rgnnest 375-splitcall 380-initcover 383-vfpimm 385-packedinit
       152-rotate 378-extbounds"
     rvf="--target=riscv32-unknown-elf -march=rv32imac -mabi=ilp32 -mno-relax"
     # main(argc, argv) gets a hosted run's 1 and its name, so an argc a program reads is no register's leftover
@@ -198,7 +197,7 @@ case $tgt in
       304-size-classes 315-alloca-stack 345-jmpsave 348-libcmore 353-intuint 354-idioms 355-cplxarg
       356-vafnval 390-qualon"
     nogcc="72-quals 95-libcfill 140-fsuffix 176-cleanup 268-overflow-p 269-builtin-alloca 308-negnan
-      311-coldsplit 315-rgnnest 375-splitcall 380-initcover 383-vfpimm 385-packedinit 142-syntax
+      311-coldsplit 315-rgnnest 375-splitcall 380-initcover 383-vfpimm 385-packedinit
       152-rotate 378-extbounds"
     mpf="--target=mips-unknown-elf -march=mips32r2 -msoft-float -mno-abicalls -fno-pic -G0"   # no gp: no small data
     { echo 'int cc_main(int, char **);'
@@ -500,6 +499,17 @@ if [ $tgt = a64 ]; then
       || { cat "$d/tls.log" >&2; fail "tls: mooncc could not link clang -O$o's thread-locals"; }
     a64_job tls$o.t "timeout 60 \$RUN ./tls$o.t"
   done
+  # ..mooncc's own, and its reads of clang's
+  for o in 0 2; do
+    clang --target=aarch64-linux-gnu -O$o -fno-pie -c -o "$d/tlsf$o.o" test/cc/tls/far.c 2> "$d/tls.log" \
+      || { cat "$d/tls.log" >&2; fail "tls: clang -O$o could not build far.c"; }
+    moonrun -t a64 -O$o -o "$r/tlso$o.t" test/cc/tls/own.c test/cc/tls/far.c > "$d/tls.log" 2>&1 \
+      || { cat "$d/tls.log" >&2; fail "tls: mooncc -t a64 -O$o could not build own.c"; }
+    moonrun -t a64 -O$o -g -no-pie -o "$r/tlsx$o.t" test/cc/tls/own.c "$d/tlsf$o.o" > "$d/tls.log" 2>&1 \
+      || { cat "$d/tls.log" >&2; fail "tls: mooncc -t a64 -O$o could not link clang's far.c"; }
+    a64_job tlso$o.t "timeout 60 \$RUN ./tlso$o.t"
+    a64_job tlsx$o.t "timeout 60 \$RUN ./tlsx$o.t"
+  done
   moonrun -t a64 -o "$r/tlsb.t" test/cc/tls/bare.c "$d/tlsp2.o" "$d/tlsd.o" > "$d/tls.log" 2>&1 \
     || { cat "$d/tls.log" >&2; fail "tls: mooncc could not link bare.c"; }
   a64_job tlsb.t "timeout 60 \$RUN ./tlsb.t"
@@ -620,7 +630,7 @@ if [ $tgt = a64 ]; then
     [ "$(cat "$r/res/fnptr.$os.rc")" -eq 42 ] || fail "fnptr: mooncc and clang disagree on a64 ($os, check $(cat "$r/res/fnptr.$os.rc"))"
   done
   echo "fnptr: ours call clang's through every function type"
-  for t in tls0 tls2 tlsb ldst64; do
+  for t in tls0 tls2 tlso0 tlso2 tlsx0 tlsx2 tlsb ldst64; do
     [ "$(cat "$r/res/$t.t.rc")" -eq 0 ] || { cat "$r/res/$t.t.out" >&2; fail "tls: $t answers $(cat "$r/res/$t.t.rc") $where"; }
   done
   readelf -lW "$r/tls2.t" | grep -q ' TLS ' || fail "tls: the a64 link laid no PT_TLS"

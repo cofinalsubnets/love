@@ -414,7 +414,7 @@
              (? (idv? <ts "__label__") (plabs ps >ts sh @ r (pin fr 'sh <>r, [cx-kdecl () <r]))
                 (tkw? <ts 'typedef)
                  (: _ (pin ps 'ldseen ())
-                    br (pbty ps >ts)
+                    br (tdbty ps >ts)
                     r (two? br ? (btdefs ps <br <>br (sdrain ps epre sh) (tdrun ps >ts)))
                     (atom? r ? () (pin fr 'sh <>r, [cx-kdecl () <r])))
                 !(tyat? ps ts) 'remap

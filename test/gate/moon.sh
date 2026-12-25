@@ -565,11 +565,51 @@ readelf -lW "$ho/.tls2" | grep -q 'GNU_STACK .* RW  ' || fail "the link laid no 
 moonrun -o "$ho/.tlsb" test/cc/tls/bare.c "$ho/.tlsp2.o" "$ho/.tlsd.o" > "$ho/.tls.log" 2>&1 \
   || { cat "$ho/.tls.log" >&2; fail "tls: mooncc could not link bare.c"; }
 "$ho/.tlsb" || fail "tls: a program calling no libc read its thread-locals wrong (exit $?)"
-# ..but mooncc's __thread is a plain global, and the link refuses its read of gcc's
-printf 'extern __thread int tl_ext;\nint main(void) { return tl_ext; }\n' > "$ho/.tlsplain.c"
+# ..mooncc's own, under either link, each compiler reading the other's
+for o in 0 2; do
+  moonrun -O$o -g -o "$ho/.tlso" test/cc/tls/own.c test/cc/tls/far.c > "$ho/.tls.log" 2>&1 \
+    || { cat "$ho/.tls.log" >&2; fail "tls: mooncc -O$o could not build own.c"; }
+  "$ho/.tlso" || fail "tls: mooncc -O$o's thread-locals read wrong (exit $?)"
+  for f in own far; do
+    moonrun -O$o -c -o "$ho/.tls$f.o" test/cc/tls/$f.c > "$ho/.tls.log" 2>&1 || { cat "$ho/.tls.log" >&2; fail "tls: mooncc -O$o -c $f.c"; }
+    $cc_g -O$o -fno-pie -fno-stack-protector -c -o "$ho/.tlsg$f.o" test/cc/tls/$f.c || fail "tls: gcc -O$o could not build $f.c"
+  done
+  for f in own far; do
+    moonrun -O$o -S -o "$ho/.tls$f.s" test/cc/tls/$f.c > "$ho/.tls.log" 2>&1 || { cat "$ho/.tls.log" >&2; fail "tls: mooncc -O$o -S $f.c"; }
+  done
+  $cc_g -no-pie -o "$ho/.tlsx" "$ho/.tlsown.s" "$ho/.tlsfar.s" -lpthread || fail "tls: gcc could not take mooncc's -S at -O$o"
+  "$ho/.tlsx" || fail "tls: mooncc's -S reads wrong at -O$o (exit $?)"
+  for p in "own gfar" "gown far"; do
+    set -- $p
+    $cc_g -no-pie -o "$ho/.tlsx" "$ho/.tls$1.o" "$ho/.tls$2.o" -lpthread || fail "tls: gcc could not link $p at -O$o"
+    "$ho/.tlsx" || fail "tls: $p under gcc's link at -O$o (exit $?)"
+    moonrun -no-pie -o "$ho/.tlsx" "$ho/.tls$1.o" "$ho/.tls$2.o" > "$ho/.tls.log" 2>&1 || { cat "$ho/.tls.log" >&2; fail "tls: mooncc could not link $p at -O$o"; }
+    "$ho/.tlsx" || fail "tls: $p under mooncc's link at -O$o (exit $?)"
+  done
+done
+# ..a plain read of a thread-local is refused at the link
+printf 'extern int tl_ext;\nint main(void) { return tl_ext; }\n' > "$ho/.tlsplain.c"
 moonrun -o "$ho/.tlsplain" "$ho/.tlsplain.c" "$ho/.tlsd.o" > "$ho/.tls.log" 2>&1 \
   && fail "tls: a plain read of gcc's thread-local linked"
 grep -q link-tls-plain "$ho/.tls.log" || { cat "$ho/.tls.log" >&2; fail "tls: a plain read of a thread-local was not refused by name"; }
+# ..and where it means nothing, or a target has no lowering, by name
+tlsno() {
+  printf '%s\n' "$3" > "$ho/.tlsno.c"
+  moonrun -t $1 -c -o "$ho/.tlsno.o" "$ho/.tlsno.c" > "$ho/.tls.log" 2>&1 && fail "tls: -t $1 took: $3"
+  grep -q -- "$2" "$ho/.tls.log" || { cat "$ho/.tls.log" >&2; fail "tls: -t $1 did not name its refusal of: $3"; }; }
+for t in i386 rv64 rv32 t32a mips; do
+  tlsno $t "not carried on $t" 'static _Thread_local int x = 3; int f(void) { return x; }'
+  tlsno $t "not carried on $t" 'int f(void) { static __thread int x; return x; }'
+done
+tlsno x64 "is 'static' or 'extern'" 'void f(void) { _Thread_local int x; }'
+tlsno x64 "both thread-local and not" 'int x; extern _Thread_local int x;'
+tlsno x64 "both thread-local and not" '_Thread_local int x; extern int x;'
+tlsno x64 "on a function" '_Thread_local int f(void);'
+tlsno x64 "on a typedef" 'typedef _Thread_local int T;'
+tlsno x64 "on a typedef" 'void f(void) { typedef _Thread_local int T; }'
+tlsno x64 "on a member" 'struct s { int a; _Thread_local int x; };'
+tlsno x64 "on a parameter" 'int f(int a, __thread int x);'
+tlsno x64 "initializer of 'p'" '_Thread_local int x; int *p = &x;'
 
 # gcc's got loads linked by mooncc (-fPIC -fno-plt): a load from the slot relaxed to a lea, a call and
 # a tail jump through it to direct ones, as ld does; at -O0 and -O2, and again from gcc's -S, whose
