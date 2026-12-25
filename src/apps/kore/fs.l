@@ -204,6 +204,59 @@
             (tablet? ru) (tzrule-at ru)
             tz-utc))))
    (tz-local zf s) (s + <(zf s))         ; utc seconds -> the zone's own, for civil
+   ; strftime in the C locale, with GNU's flags - _ 0 ^ # and a width. zn is [offset abbreviation]:
+   ; the fields are local, %s stays the epoch's. a letter it does not know stands as spelled
+   (udatez fmt ms zn)
+    (: s0 (ms // 1000) off <zn
+       s (s0 + off)
+       days (tzday0 s) secs (s - days * 86400)
+       ymd (civil days)
+       Y <ymd M <>ymd D <>>ymd
+       hh (secs // 3600) mm ((secs % 3600) // 60) ss (secs % 60)
+       h12 (hh % 12 @ h (h ? h 12))
+       wd (wday days) mwd ((wd + 6) % 7)
+       yd (days - epoch-days Y 1 1)
+       thu (days - mwd + 3) G <(civil thu)      ; the iso week is its thursday's
+       (as f) (udatez f ms zn)
+       (pad w c t) (#t < w ? (pad w c (string c + t)) t)
+       ; a letter -> [number width pad sign], a text, or (). w is the width asked, for %F's year
+       (conv d w)
+        (d @ 89 [Y 1 48] 71 [G 1 48] 67 [(Y // 100) 2 48] 121 [(Y % 100) 2 48] 103 [(G % 100) 2 48]
+             109 [M 2 48] 100 [D 2 48] 101 [D 2 32] 106 [(yd + 1) 3 48]
+             72 [hh 2 48] 107 [hh 2 32] 73 [h12 2 48] 108 [h12 2 32] 77 [mm 2 48] 83 [ss 2 48]
+             85 [((yd + 7 - wd) // 7) 2 48] 87 [((yd + 7 - mwd) // 7) 2 48]
+             86 [((thu - epoch-days G 1 1) // 7 + 1) 2 48]
+             117 [(wd ? wd 7) 1 48] 119 [wd 1 48] 115 [(abs s0) 1 48 (s0 < 0 ? "-" "")]
+             97 (wd3 wd) 65 (wdl wd) (98 || 104) (mon3 (M - 1)) 66 (monl (M - 1))
+             112 (hh < 12 ? "AM" "PM") 80 (hh < 12 ? "am" "pm")
+             99 (as "%a %b %e %H:%M:%S %Y") (68 || 120) (as "%m/%d/%y") (84 || 88) (as "%H:%M:%S")
+             70 (zpad (max 4 (w - 6)) (show Y) + as "-%m-%d") 82 (as "%H:%M") 114 (as "%I:%M:%S %p")
+             90 (zn 1)
+             122 (abs off @ a [(a // 3600 * 100 + a % 3600 // 60) 5 48 (off < 0 ? "-" "+")])
+             37 "%" 110 "\n" 116 "\t" ())
+       n #fmt o (jug 0)
+       (at j) (j < n ? (fmt j) 0)
+       (flags j p up) (at j @ (45 || 48 || 95) (flags (j + 1) (at j) up)
+                              94 (flags (j + 1) p 1) 35 (flags (j + 1) p 2) [j p up])
+       (num j w) (48 <= at j <= 57 ? (num (j + 1) (w * 10 + at j - 48)) [j w])
+       ; a number: a zero goes behind the sign, a space ahead of it
+       (lay v p w)
+        (: t (show <v) sg (string? (v 3) ? (v 3) "") W (0 < w ? w (v 1))
+           c (p @ 95 32 48 48 (v 2))
+           (p = 45 ? (sg + t) (c = 48 ? (sg + pad (W - #sg) c t) (pad W c (sg + t)))))
+       (go k)
+        (n <= k ? (slurp o)
+         (fmt k != 37 ? (put o (fmt k), go (k + 1))
+          (: fr (flags (k + 1) () 0) p (fr 1) up (fr 2)
+             nr (num <fr 0) w <>nr
+             j (at <nr @ (69 || 79) (<nr + 1) <nr)
+             d (at j) v (conv d w)
+             (say o (? (two? v) (lay v p w)
+                       (string? v) (pad (p = 45 ? 0 w) (p = 48 ? 48 32)
+                                    (up @ 1 (d = 80 ? v (upper v)) 2 (d @ 99 v (80 || 90 || 112) (lower v) (upper v)) v))
+                       (snip fmt k (min n (j + 1)))),
+              go (j + 1)))))
+       (go 0))
 
    ; -- ls. uopt keeps presence and not order, so where GNU lets the last format flag win
    ; these rank: -l, then -1, -x, -C; none spelled is columns on a terminal, a name a line

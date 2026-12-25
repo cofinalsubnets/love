@@ -106,54 +106,6 @@
    ; -- date: the wall clock, in fs.l's zone; -u for utc. -d @seconds and -r file name
    ; a moment other than now, which is also what makes this tool gateable against GNU.
    ; +format, or GNU's C-locale default when none is given.
-   ; zn is [offset abbreviation]: the fields are local, %s stays the epoch's
-   (udatez fmt ms zn)
-    (: s0 (ms // 1000) off <zn
-       s (s0 + off)
-       days (tzday0 s) secs (s - days * 86400)
-       ymd (civil days)
-       Y <ymd M <>ymd D <>>ymd
-       hh (secs // 3600) mm ((secs % 3600) // 60) ss (secs % 60)
-       wd (wday days)
-       yday ((days - epoch-days Y 1 1) + 1)
-       (p2 v) (zpad 2 (show v))
-       n #fmt o (jug 0)
-       (go k)
-        (n <= k ? (slurp o)
-         (fmt k @ c
-          (!(c = 37 && (k + 1) < n) ? (put o c, go (k + 1))
-           (fmt (k + 1) @ d
-            ((? (d = 37) (put o 37)
-                (d = 89) (say o (show Y))
-                (d = 109) (say o (p2 M))
-                (d = 100) (say o (p2 D))
-                (d = 101) (say o (upad 2 (show D)))
-                (d = 72) (say o (p2 hh))
-                (d = 77) (say o (p2 mm))
-                (d = 83) (say o (p2 ss))
-                (d = 106) (say o (zpad 3 (show yday)))
-                (d = 121) (say o (p2 (Y % 100)))
-                (d = 67) (say o (p2 (Y // 100)))
-                (d = 70) (say o (zpad 4 (show Y) + "-" + p2 M + "-" + p2 D))
-                (d = 84) (say o (p2 hh + ":" + p2 mm + ":" + p2 ss))
-                (d = 68) (say o (p2 M + "/" + p2 D + "/" + p2 (Y % 100)))
-                (d = 115) (say o (show s0))
-                (d = 97) (say o (wd3 wd))
-                (d = 65) (say o (wdl wd))
-                (d = 98 || d = 104) (say o (mon3 (M - 1)))
-                (d = 66) (say o (monl (M - 1)))
-                (d = 112) (say o (hh < 12 ? "AM" "PM"))
-                (d = 73) (say o (p2 (hh % 12 @ h (h ? h 12))))
-                (d = 117) (say o (show (wd ? wd 7)))
-                (d = 119) (say o (show wd))
-                (d = 90) (say o (zn 1))
-                (d = 122) (abs off @ a
-                           (say o ((off < 0 ? "-" "+") + p2 (a // 3600) + p2 (a % 3600 // 60))))
-                (d = 110) (put o 10)
-                (d = 116) (put o 9)
-                (put o 37, put o d)),
-             go (k + 2))))))
-       (go 0))
    (udt-when w zf)                     ; -d's date, through u.l's udate
     (udate w (clock 0) zf @ v (charm? v ? v (udie 1 ("date: invalid date '" + w + "'"))))
    (date-main as)

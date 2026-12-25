@@ -273,13 +273,20 @@ A POSIX awk: BEGIN/END, `pattern { action }` items, `expr, expr` ranges, fields 
 rebuilding on either side, the special variables (NR NF FS OFS ORS FILENAME FNR SUBSEP RSTART
 RLENGTH CONVFMT OFMT), arrays with `in` and `delete`, user functions whose array parameters
 pass **by reference**, and the builtins length substr index split sub gsub match sprintf sin
-cos atan2 exp log sqrt int rand srand tolower toupper system close. `-F`, `-v var=value`,
+cos atan2 exp log sqrt int rand srand tolower toupper system close fflush, and gawk's strftime
+and systime. `print` and `printf` go to a file (`>` `>>`) or a command (`| "cmd"`), and `getline`
+reads the main input, a file (`< "f"`) or a command (`"cmd" | getline`), into `$0` or a name. `-F`, `-v var=value`,
 `-f progfile` (repeatable) and command-line `var=value` between file arguments. Regexes are
 re.l's ERE dialect; the whole language is smoked byte-identical against gawk in `make
 test_kore`, the pure floor is lawed.
 
-Three pieces are worth knowing before reading it:
+Four pieces are worth knowing before reading it:
 
+* **a redirection is held open under its kind and name** until `close` or the end, where the newest
+  is closed first and each command waited for, as gawk does. `close` and `system` answer a command's
+  status, a signal death as the shell's 128 and up. `cmd | getline` leaves NR alone, gawk's rule and
+  busybox's, not POSIX's. Stdout is flushed ahead of any wait, so what
+  awk prints and what an unclosed command prints may fall in another order than gawk's. A write to a command that has gone is dropped, where gawk stops with 2.
 * **the value is four-faced.** `()` uninitialised, a number, a string, and `('sn n s)` — a
   STRNUM, the thing that came off input looking like a number. It must compare as a number and
   print as the text it arrived in: `"007"` from a field is 7 to `==` and `007` to `print`. Two
@@ -294,11 +301,8 @@ Three pieces are worth knowing before reading it:
   readily as for `()`. awk leans on the difference every line, so the empty question is asked by
   identity (`aw-nil?` is `(id? v ())`) and never by truth. Getting this wrong prints `0` as `""`.
 
-Out of dialect, deliberately — each a rung, not an oversight: **getline** in every spelling
-(it is the one construct that makes the record loop re-entrant, and half a getline is worse
-than none); **output pipes** (`print | "cmd"` — plain `>` and `>>` to a file are here);
-**RS** other than newline; **ARGV/ARGC and ENVIRON** (the arguments are walked, not published);
-printf's `*` width and `#` flag.
+Out of dialect, deliberately — each a rung, not an oversight: **RS** other than newline; **ARGV/ARGC and ENVIRON** (the arguments are walked, not published);
+gawk's `mktime` and `|&`; printf's `*` width and `#` flag.
 
 ## find (src/apps/kore/find.l)
 
@@ -452,7 +456,8 @@ rather than as an error.
 ## the clock (src/apps/kore/proc.l)
 
 `date` prints in the zone TZ names, else /etc/localtime: a TZif file, or a posix rule; `-u`, an
-empty TZ or nothing readable is UTC. `-d` reads its date in that zone too, as `touch -d` does,
+empty TZ or nothing readable is UTC. The format is strftime's in the C locale, with GNU's flags
+`-` `_` `0` `^` `#` and a width; `%N` is not here. `-d` reads its date in that zone too, as `touch -d` does,
 unless a zone is spelled (`Z`, `+0200`) or it is `@SECONDS`. Days and months move the wall clock,
 hours the moment; a time the clock skips is refused, and one it tells twice is the one glibc
 picks. One known difference: with a spelled zone and days to add, GNU's sum can shift where the

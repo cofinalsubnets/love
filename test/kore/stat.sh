@@ -142,6 +142,13 @@ for s in 0 1 1000000000 1700000000 1234567890 951782400 2147483647 4102444800; d
 done
 LC_ALL=C date -u -r "$dt/f1" '+%Y-%m-%d %H:%M:%S' > "$g"
 korerun date -u -r "$dt/f1" '+%Y-%m-%d %H:%M:%S' > "$o"; same "date -r FILE"
+# every conversion, bare and with a flag or a width, before and after the epoch
+for s in 0 17357760 1230768000 1609459199 -86399; do
+  for p in '' - _ 0 ^ '#' 6 _8 012; do
+    f=+; for c in a A b B C d D e F g G h H I j k l m M p P r R s S T u U V w W x X y Y z Z c; do f="$f%$p$c|"; done
+    TZ=XYZ-9:30 LC_ALL=C date -d @$s "$f" > "$g"; TZ=XYZ-9:30 korerun date -d @$s "$f" > "$o"; same "date -d @$s, every conversion under '$p'"
+  done
+done
 # date's zones: tzif files (both hemispheres, odd offsets, past the last transition), posix
 # rules, an empty TZ. a missing zone is skipped; a posix rule only after 1970, as glibc
 for z in America/New_York Australia/Sydney Europe/London America/St_Johns Asia/Kolkata \
