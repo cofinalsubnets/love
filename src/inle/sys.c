@@ -716,11 +716,25 @@ long k_proc_reap(long pid) {
 
 // posix_spawn's actions, (op fd src) triples, 1 a dup2 and 2 a close; 3 a new session and 4
 // the group src (0 its own), as its attributes; 5 fd's pty slave its terminal, as an open in
-// the child takes one; then close-on-exec
+// the child takes one; 6 signal fd back to its default, 7 its group in front of fd's terminal,
+// 8 the mask (fd its low word, src its high), which a child with a machine starts with anyway;
+// then close-on-exec
 static long k_proc_acts(struct k_proc *q, int const *op, long n) {
   for (long i = 0; i < n; i++, op += 3) {
     int fd = op[1], src = op[2];
     if (op[0] == 3) { long r = k_proc_setsid(q); if (r < 0) return r; continue; }
+    if (op[0] == 6) {
+      if (fd < 1 || fd > K_NSIG) return -EINVAL;
+      if (q->sg) q->sg->h[fd] = 0, q->sg->fl[fd] = 0, q->sg->mk[fd] = 0;
+      continue; }
+    if (op[0] == 7) {
+      long kf = k_pfd(q, fd);
+      if (!k_proc_tty(q, kf)) return -ENOTTY;
+      k_fd_pfg((int) kf, q->pgid);
+      continue; }
+    if (op[0] == 8) {
+      if (q->sg) q->sg->blocked = ((uint64_t) (uint32_t) fd | (uint64_t) (uint32_t) src << 32) & ~K_UNBLOCKABLE;
+      continue; }
     if (op[0] == 4) {
       int g = src ? src : q->pid;
       bool there = g == q->pid;

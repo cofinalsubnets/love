@@ -268,13 +268,26 @@ static void spawn_open(int cfd, word d) {
 static intptr_t map_src(word sw) { return charmp(sw) ? getcharm(sw) : port_fd(sw); }
 
 // a kernel with no fork (inle) spawns: the triple and fdmap become posix_spawn's actions,
-// and a failed deferred redirect refuses the spawn
+// and a failed deferred redirect refuses the spawn. the child's job signals and mask go as
+// sig_dfl_job leaves a forked one's, and fg hands it the terminal as the fork's child takes it
 love_noinline static struct g *host_spawnk(struct g *g, char **cav, int const io[3],
-                                           word fdmap, word closes, intptr_t pg) {
+                                           word fdmap, word closes, intptr_t pg, intptr_t fg) {
  posix_spawn_file_actions_t fa;
  posix_spawnattr_t at;
  posix_spawn_file_actions_init(&fa), posix_spawnattr_init(&at);
- if (pg >= 0) posix_spawnattr_setflags(&at, POSIX_SPAWN_SETPGROUP), posix_spawnattr_setpgroup(&at, (pid_t) pg);
+ sigset_t def, none;
+ sigemptyset(&def), sigemptyset(&none);
+ int const job[] = { SIGINT, SIGQUIT, SIGPIPE, SIGTSTP, SIGTTIN, SIGTTOU };
+ for (int i = 0; i < 6; i++) if (!(child_ign >> job[i] & 1)) sigaddset(&def, job[i]);
+ short fl = POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK;
+ if (pg >= 0) fl |= POSIX_SPAWN_SETPGROUP;
+#ifdef POSIX_SPAWN_TCSETPGROUP                               // moonlibc's and glibc's; elsewhere a fork
+ if (pg >= 0 && fg) fl |= POSIX_SPAWN_TCSETPGROUP, posix_spawnattr_tcsetpgrp_np(&at, STDIN_FILENO);
+#else
+ (void) fg;
+#endif
+ posix_spawnattr_setflags(&at, fl), posix_spawnattr_setpgroup(&at, (pid_t) (pg < 0 ? 0 : pg));
+ posix_spawnattr_setsigdefault(&at, &def), posix_spawnattr_setsigmask(&at, &none);
  int opened[16], no = 0, e = 0;
  for (int i = 0; !e && i < 3; i++) if (io[i] >= 0) fd_block(io[i]), e = posix_spawn_file_actions_adddup2(&fa, io[i], i);
  for (word p = fdmap; !e && chainp(p); p = B(p)) {
@@ -328,7 +341,7 @@ love_noinline static struct g *host_spawnx(struct g *g, int in, int out, int err
  if (love_inflag && (in < 0 || in == STDIN_FILENO))
   fcntl(STDIN_FILENO, F_SETFL, (int) getcharm(love_inflag)), love_inflag = 0;
  pid_t pid = fork();
- if (pid < 0 && errno == ENOSYS) return host_spawnk(g, cav, (int[3]) { in, out, err }, fdmap, closes, pg);
+ if (pid < 0 && errno == ENOSYS) return host_spawnk(g, cav, (int[3]) { in, out, err }, fdmap, closes, pg, fg);
  if (pid < 0) return push(g, 1, love_err(g, errno));
  if (!pid) {
   if (pg >= 0) {

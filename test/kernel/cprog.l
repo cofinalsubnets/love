@@ -43,10 +43,13 @@ hello from C: two 0 in /tmp/c, HELLO=""" + h + "\n")
    ; mask, the ignored stay so past an exec, and SIGCHLD reads from a signalfd. its children
    ; are spawned, and the one spinning with no call cannot take one (tick 0)
    ss (onto (_ \ proc-main ["/tmp/c/hello" "sigs"]))
+   ; posix_spawn's session, group and pty, and a group spawned in front of its terminal
+   sw (onto (_ \ proc-main ["/tmp/c/hello" "spawn"]))
    fails (? (<a != 3) ("process: status " + show <a + ", not 3")
             (>a != want "hi") ("process: the shell wrote " + show >a)
             (<b != 3) ("kernel: status " + show <b + ", not 3")
             (>b != want "unset") ("kernel: the shell wrote " + show >b)
             (<ss != 0 || >ss != "sigs: restart 10 eintr 20 late 30 exec 40 tick 0 chld 1\n") ("signals: status " + show <ss + ", wrote " + show >ss)
+            (<sw != 0 || >sw != "spawn: ok 0\n") ("posix_spawn: status " + show <sw + ", wrote " + show >sw)
             ())
    (puts (string? fails ? ("cprog: failed: " + fails + "\n") "cprog: ok\n"), reset 0))
