@@ -13,7 +13,7 @@
   x-transient x-getgeom x-raise x-lower x-kill x-wmdel x-confnotify x-delprop
   x-grabbtn x-replay x-allow-async x-grabptr x-ungrabptr x-querytree x-attrs x-manageable?
   x-redirect x-keymap x-grab x-ungrabkeys x-color x-borderpix x-bgpix x-clear x-cursor xauth-parse
-  xauth-cookie x-decode x-next ev-code ev-detail ev-window ev-state ev-raw
+  xauth-cookie x-decode x-next x-unread ev-code ev-detail ev-window ev-state ev-raw
   i16 x-queryext x-randr-init x-monitors x-warp x-queryptr
   x-dispnum x-authfile x-open x-window x-gc x-title x-protocols x-autorepeat x-putrows x-keysyms
   x-sym x-text x-set1 x-events)
@@ -374,6 +374,7 @@
             ((b0 . x-rbytes s 31) @ pkt
                (b0 = 1 ? (x-skip s (4 * u32 pkt 4), x-next s)                    ; an orphaned reply: skip
                 (x-decode pkt)))))))
+   (x-unread s pkts) (pin evq s (pkts + peep evq s ()))                          ; raw events back in front, oldest first
    (ev-code e) <e  (ev-detail e) <>e  (ev-window e) (e 2)  (ev-state e) (e 3)
    (ev-raw e) (e 4)
    ; --- a window's events: [down key] [up key] [text s] [press b x y] [release b x y]

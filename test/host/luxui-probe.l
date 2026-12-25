@@ -314,6 +314,61 @@
       _ (cmsg root a-cd 0 0 0)                                                   ; back where leg 6 expects to find us
       _ (waitp "back-to-first" (u \ 0 = deskt () && 2 = mstr ()) 50)
 
+      ; 5g. what happens during a drag is read after it: a window opened then is managed, one closed then is gone
+      (listed? w) (any (= w) (x-getprop-atoms s root a-li))
+      wx (w1 + 50) wy (w1 + 51)
+      _ (mkwin s wx root)
+      _ (waitp "wx-listed" (u \ listed? wx) 50)
+      gd (rgeo w1) dx (gd 0 + gd 2 // 2) dy (gd 1 + gd 3 // 2)
+      _ (fake 6 0 dx dy, rest 80, fake 2 sk 0 0, rest 80, fake 4 1 dx dy, rest 100,
+         fake 6 0 (dx - 10) (dy - 5), rest 100,
+         mkwin s wy root,
+         x-w8 s 4, x-w8 s 0, x-w16 s 2, x-w32 s wx, x-flush s, rest 150,          ; DestroyWindow
+         fake 6 0 (dx - 20) (dy - 10), rest 100,
+         fake 5 1 (dx - 20) (dy - 10), rest 100, fake 3 sk 0 0, rest 80)
+      _ (waitp "drag-lands" (u \ rgeo w1 @ g (g 0 = gd 0 - 20 && g 1 = gd 1 - 10)) 50)
+      _ (waitp "drag-opened-managed" (u \ listed? wy && 2 = <(x-attrs s wy)) 50)
+      _ (waitp "drag-closed-gone" (u \ !(listed? wx)) 50)
+      _ (x-w8 s 4, x-w8 s 0, x-w16 s 2, x-w32 s wy, x-flush s)
+      _ (waitp "wy-gone" (u \ !(listed? wy)) 50)
+
+      ; 5h. a float leaves fullscreen a float, where it was
+      gh (rgeo w1)
+      _ (cmsg w1 a-st 1 a-fs 0)
+      _ (waitp "float-fullscreen" (u \ 640 = rgeo w1 2) 50)
+      _ (cmsg w1 a-st 0 a-fs 0)
+      _ (waitp "float-unfullscreen" (u \ gh = rgeo w1) 50)
+
+      ; 5i. two monitors, then one: the tag whose screen went takes its windows along, and its float
+      ; is on the screen left when the tag is next shown. a monitor set by a client sends no event: sup+n
+      rr (x-randr-init s root)
+      _ (must "randr-1.5" (two? rr))
+      out0 (: _ (x-w8 s <rr, x-w8 s 42, x-w16 s 3, x-w32 s root, x-w8 s 1, x-w8 s 0, x-w16 s 0, x-flush s)   ; RRGetMonitors: the auto
+              hdr (x-reply s) b (x-rbytes s (4 * u32 hdr 4))                     ; monitor's one output -- a client monitor claiming it
+              (0 < u16 b 6 ? (u32 b 24) 0))                                       ; retires the auto one, which would swallow ours (a clone is no screen)
+      _ (must "auto-output" (0 < out0))
+      (setmon nm x w outs) (x-intern s nm @ a                                  ; RRSetMonitor: name, not primary, not automatic, its outputs
+                              (x-w8 s <rr, x-w8 s 43, x-w16 s (8 + #outs), x-w32 s root, x-w32 s a, x-w8 s 0, x-w8 s 0, x-w16 s #outs,
+                               x-w16 s x, x-w16 s 0, x-w16 s w, x-w16 s 480, x-w32 s 100, x-w32 s 100,
+                               map (x-w32 s) outs, x-flush s))
+      (delmon nm) (x-intern s nm @ a                                          ; RRDeleteMonitor (the atom first: a round trip mid-request garbles the stream)
+                     (x-w8 s <rr, x-w8 s 44, x-w16 s 3, x-w32 s root, x-w32 s a, x-flush s))
+      nk (peep (x-keymap s (scr-mink sc) (scr-maxk sc) [110]) 110 0)             ; n: mod+n is refresh
+      _ (must "n-keycode" (0 < nk))
+      (refresh u) (fake 2 sk 0 0, rest 60, fake 2 nk 0 0, rest 60,
+                   fake 3 nk 0 0, rest 60, fake 3 sk 0 0, rest 100)
+      _ (setmon "lux-l" 0 320 [out0], setmon "lux-r" 320 320 (), refresh ())
+      _ (waitp "wf-on-second" (u \ 2 = mstf ()) 50)
+      _ (x-configure s wf 400 100 200 150, x-flush s)
+      _ (waitp "wf-placed" (u \ 400 = rgeo wf 0) 50)
+      _ (delmon "lux-r", refresh ())
+      _ (waitp "wf-leaves-with-screen" (u \ 0 = mstf ()) 50)
+      _ (cmsg root a-cd 1 0 0)
+      _ (waitp "wf-on-screen-left" (u \ 2 = mstf () && 80 = rgeo wf 0) 50)
+      _ (delmon "lux-l", refresh ())
+      _ (cmsg root a-cd 0 0 0)
+      _ (waitp "back-to-one-screen" (u \ 0 = deskt () && 2 = mstr ()) 50)
+
       ; 6. the moor: the repl evals, survives a scare, changes state (read back through the moor's
       ; snapshot), refuses garbage. a queued change drains at lux's next X event, so each is nudged
       ; from a fresh connection, kept open: this Xvfb drops one client ~10s in, so nothing leans on s
@@ -381,22 +436,6 @@
 
       ; 6c. randr 1.5 monitors are lux's screens: two client monitors, then mod+n (refresh), since
       ; no event comes for a client monitor; deleted, they fold back to one
-      rr (x-randr-init s root)
-      _ (must "randr-1.5" (two? rr))
-      out0 (: _ (x-w8 s <rr, x-w8 s 42, x-w16 s 3, x-w32 s root, x-w8 s 1, x-w8 s 0, x-w16 s 0, x-flush s)   ; RRGetMonitors: the auto
-              hdr (x-reply s) b (x-rbytes s (4 * u32 hdr 4))                     ; monitor's one output -- a client monitor claiming it
-              (0 < u16 b 6 ? (u32 b 24) 0))                                       ; retires the auto one, which would swallow ours (a clone is no screen)
-      _ (must "auto-output" (0 < out0))
-      (setmon nm x w outs) (x-intern s nm @ a                                  ; RRSetMonitor: name, not primary, not automatic, its outputs
-                              (x-w8 s <rr, x-w8 s 43, x-w16 s (8 + #outs), x-w32 s root, x-w32 s a, x-w8 s 0, x-w8 s 0, x-w16 s #outs,
-                               x-w16 s x, x-w16 s 0, x-w16 s w, x-w16 s 480, x-w32 s 100, x-w32 s 100,
-                               map (x-w32 s) outs, x-flush s))
-      (delmon nm) (x-intern s nm @ a                                          ; RRDeleteMonitor (the atom first: a round trip mid-request garbles the stream)
-                     (x-w8 s <rr, x-w8 s 44, x-w16 s 3, x-w32 s root, x-w32 s a, x-flush s))
-      nk (peep (x-keymap s (scr-mink sc) (scr-maxk sc) [110]) 110 0)             ; n: mod+n is refresh
-      _ (must "n-keycode" (0 < nk))
-      (refresh u) (fake 2 sk 0 0, rest 60, fake 2 nk 0 0, rest 60,
-                   fake 3 nk 0 0, rest 60, fake 3 sk 0 0, rest 100)
       (nscreens u) (ask "(tally (wsvis (cap (lux-st ()))))")
       _ (must "one-screen" ("1" = nscreens ()))
       _ (setmon "left" 0 213 [out0], setmon "mid" 213 213 (), setmon "right" 426 214 ())
@@ -407,9 +446,9 @@
 
       ; 6d. viewing tag 2 is greedy: the tags trade screens, so the window lands in the middle rect
       w6 (w1 + 9)
+      _ (fake 6 0 5 475, rest 100)                                               ; the pointer to the left screen first: a new window lands under it
       _ (mkwin s w6 root)
       _ (waitp "screen-tiled" (u \ (rgeo w6 @ g (g 0 + g 2 <= 213 && 50 < g 2))) 50)
-      _ (fake 6 0 5 475, rest 80)                                                ; the pointer to the left screen: a crossing makes its screen current
       _ (cmsg root a-cd 1 0 0)
       _ (waitp "screen-traded" (u \ (rgeo w6 @ g (213 <= g 0 && g 0 + g 2 <= 426))) 50)
       _ (waitp "screen-cur" (u \ "2" = ask "(wscur (cap (lux-st ())))") 50)              ; the crossing lands when it lands
