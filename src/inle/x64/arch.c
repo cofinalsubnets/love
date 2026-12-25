@@ -110,6 +110,30 @@ void k_uart(void) {
   while (k_inb(COM1 + 5) & 0x01)        // LSR bit 0: receive data ready
     kq(k_inb(COM1)); }
 
+// the 8042: every byte it holds, the keyboard's to kb_int and a mouse's dropped. IRQ1 is an edge,
+// so a byte left unread is the last one ever heard. bounded, as an absent chip reads 0xff
+void kb_int(uint8_t);
+void k_kbd(void) {
+  for (int i = 0; i < 32; i++) {
+    uint8_t const st = k_inb(0x64);
+    if (st == 0xff || !(st & 1)) return;
+    uint8_t const b = k_inb(0x60);
+    if (!(st & 0x20)) kb_int(b); } }
+
+// the reader's poll takes what came with no edge: a byte from before the PIC was ours
+void k_kb_board(int room) {
+  uint64_t fl;
+  asm volatile ("pushfq; popq %0; cli" : "=r"(fl));
+  k_kbd();
+  if (fl & 0x200) asm volatile ("sti"); }
+
+// the mouse's half off, no driver reads it; what the firmware left unread goes
+void k_kbd_init(void) {
+  if (k_inb(0x64) == 0xff) return;
+  for (int i = 0; i < 100000 && k_inb(0x64) & 2; i++) {}
+  k_outb(0x64, 0xa7);
+  for (int i = 0; i < 32 && k_inb(0x64) & 1; i++) k_inb(0x60); }
+
 // a guest of the firmware runs no timer of its own: the ticks follow the tsc
 void k_tick_sync(void) {
   if (kboot.efi_st && kboot.tsc_khz)

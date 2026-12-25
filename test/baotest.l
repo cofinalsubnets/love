@@ -131,6 +131,7 @@
   (-5 = (edkey (tap [27 91 72])))  (-6 = (edkey (tap [27 91 70])))  ; home end
   (-5 = (edkey (tap [27 91 49 126])))  (-4 = (edkey (tap [27 91 51 126])))
   (-10 = (edkey (tap [27 91 49 59 53 72])))                       ; ctrl-home
+  (-17 = (edkey (tap [27 91 49 55 126])))                         ; F6
   (377 = (edkey (tap [27 121])))                                  ; alt-y
   (: p (tap [27 58]) a (edkey p) b (edkey p) ([27 58] = [a b]))      ; esc, then a colon: two keys
    ; a mouse press answers -12 with the cell in edtap; the release is a miss

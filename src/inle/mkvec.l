@@ -119,13 +119,11 @@
      + '((add sp sp 16) (iretq)
          (label timer_kern)
          (pop r2) (pop r0) (iretq))
-     ;; the PS/2 keyboard (IRQ1): read the scancode off port 0x60, hand it to kb_int
+     ;; the PS/2 keyboard (IRQ1): k_kbd empties the controller into kb_int
      + [['align 8] ['label 'keyboard_isr]]
      + x-push
      + x-fsave
-     + '((li r2 0x60) (inb)        ; al <- scancode
-         (mov r6 r0) (zx1 r6)    ; rdi = (uint8_t) al
-         (call kb_int))
+     + '((call k_kbd))
      + x-eoi
      + x-fload
      + x-pop
