@@ -167,10 +167,11 @@
                       (udie 2 "cc: no predefines for os \(os)")))
    ; what -mbranch-protection lays, as acle names it (gen.l's bprot): the a key, non-leaf
    (bpdefs bp) ((elem 'bti bp ? '("__ARM_FEATURE_BTI_DEFAULT=1")) + (elem 'pac bp ? '("__ARM_FEATURE_PAC_DEFAULT=1")))
-   ; gcc's atomic predefines: a width's lock-free answer as gen lays it, 2 or 0 (rv64 has no
-   ; sub-word rmw, t32 no doubleword, t16 no exclusives)
+   ; gcc's atomic predefines: a width's lock-free answer as gen lays it, 2 or 0 (t32 has no
+   ; doubleword, t16 no exclusives)
+   (atomws tgt) (tgt @ ('t16 || 'xtensa || 'mips || 'avr) () ('i386 || 'i386m16 || 'rv32) '(1 2 4) (_ && t32? tgt) '(1 2 4) '(1 2 4 8))
    (atomdefs tgt sw)
-    (: ws (tgt @ ('t16 || 'xtensa || 'mips || 'avr) () 'rv64 '(4 8) 'rv32 '(4) ('i386 || 'i386m16) '(1 2 4) (_ && t32? tgt) '(1 2 4) '(1 2 4 8))
+    (: ws (atomws tgt)
        tm (tmrow tgt)
        (lf n) (elem n ws ? "2" "0")
        ('("__ATOMIC_RELAXED=0" "__ATOMIC_CONSUME=1" "__ATOMIC_ACQUIRE=2" "__ATOMIC_RELEASE=3"
@@ -181,8 +182,8 @@
         + map (n \ "__GCC_HAVE_SYNC_COMPARE_AND_SWAP_\(n)") ws))
    ; C11's conditional features (6.10.8.3): an absence only where it refuses; u"" is utf-16, U"" utf-32
    (featdefs tgt)
-    ('("__STDC_NO_ATOMICS__=1" "__STDC_NO_THREADS__=1"
-       "__STDC_UTF_16__=1" "__STDC_UTF_32__=1")
+    ('("__STDC_NO_THREADS__=1" "__STDC_UTF_16__=1" "__STDC_UTF_32__=1")
+     + (elem 1 (atomws tgt) ? () '("__STDC_NO_ATOMICS__=1"))   ; a byte's rmw is what the rest lack
      + (tgt = 'avr ? '("__STDC_NO_COMPLEX__=1") ()))
    ; gcc's <stdint>/<limits>/<float.h> predefines, forked on word width and wchar, each gcc's
    ; value on that target. __LDBL_* answer double's: a long double lays as one. a -D wins.

@@ -225,13 +225,13 @@
                  'fence [['raw '(191 59 3 213)]] 'bar [['raw '(31 32 3 213)]] 'nop '(raw (31 32 3 213))
                  'passes '(kelse tailarm a64sp twmv frrec nmhoist cmp4 setbr sxarg)}
            'rv64 {'args argregs-a64 'park 'r12 'ovb 32 'kit 1 'wlane 1 'wvreg 1 'rvf 1   ; a0..a7 onto r0..r7; t4
-                  'cs rvcs 'lvgp rvlv 'ragp rvra 'ragf rvf64 'cspool rvpool 'awid '(4 8) 'fence rvfence 'bar rvbar 'nop rvnop}
+                  'cs rvcs 'lvgp rvlv 'ragp rvra 'ragf rvf64 'cspool rvpool 'awid '(1 2 4 8) 'fence rvfence 'bar rvbar 'nop rvnop}
            ; wasm's r16..r18 are riscv's gp tp and flag scratch: plain locals there
            'wasm {'args argregs-a64 'park 'r12 'ovb 32 'kit 1 'wlane 1 'wvreg 1 'nomulh 1 'rvf 1
                   'cs '(r13 r14 r15 r16 r17 r18 r19 r20 r21 r22 r23 r24 r25 r26) 'lvgp rvlv 'ragp rvra 'ragf rvf64
                   'cspool '(r15 r13 r14 r19 r20 r21 r22 r23 r24 r25 r26 r16 r17 r18) 'fence () 'bar () 'nop rvnop 'nobare '(push pop raw)}
            'rv32 {'args argregs-a64 'park 'r12 'ovb 32 'rvf 1 'soft 1 'wlane 1 'wvreg 1 'wpart 4 'wkit '(r0 r1 r2 r3) 'wabi '(r0 r1 r2 r3)
-                  'cs rvcs 'lvgp rvlv 'ragp rvra 'ragf () 'cspool rvpool 'awid '(4) 'fence rvfence 'bar rvbar 'nop rvnop}
+                  'cs rvcs 'lvgp rvlv 'ragp rvra 'ragf () 'cspool rvpool 'awid '(1 2 4) 'fence rvfence 'bar rvbar 'nop rvnop}
            'xtensa {'args argregs-xt 'park 'r8 'ovb 32 'nomulh 1 'rvf 1 'soft 1   ; a11
                     'cs '(r9 r10 r11) 'lvgp '(r0 r1 r2 r3 r4 r5 r6 r7 r8) 'ragp '(r0 r1 r2 r3 r5 r6 r7 r9 r10 r11) 'ragf ()
                     'cspool '(r9 r10 r11) 'awid () 'fence [['raw '(192 32 0)]] 'bar [['raw '(240 32 0)]] 'nop rvnop
@@ -939,7 +939,7 @@
    (le4 x) (le2 (x & 65535) + le2 (x >> 16))
    (tw x) (le2 (x >> 16) + le2 (x & 65535))
    (be4 x) [(x >> 24 & 255) (x >> 16 & 255) (x >> 8 & 255) (x & 255)]
-   ; the widths an exclusive loop lays: riscv's lr/sc are word and doubleword only, armv7-m has
+   ; the widths an exclusive loop lays: riscv's narrow ones a loop on their word, armv7-m has
    ; no doubleword exclusive, armv6-m none at all (gcc calls libatomic there); wasm is one thread
    (awidths g) (tf g 'awid)
    (amw g pt) (? (ptr? pt) (wsize g) (elem pt '(char schar cchar uchar bool)) 1 (elem pt '(short ushort)) 2
@@ -960,6 +960,17 @@
    (rvbr f3 rs1 rs2 off) (: i (off & 0x1FFF)
                             ((i >> 12 & 1) << 31 | (i >> 5 & 63) << 25 | rs2 << 20 | rs1 << 15 | f3 << 12
                              | (i >> 1 & 15) << 8 | (i >> 11 & 1) << 7 | 0x63))
+   (rvsc f3 rs) (3 << 27 | 3 << 25 | rs << 20 | 11 << 15 | f3 << 12 | 14 << 7 | 0x2F)   ; sc.aqrl a4, rs, (a1)
+   ; riscv's byte or halfword in its aligned word: the field's shift t5, its mask t6, a1 the word's
+   ; address and each register of rs shifted up to the field
+   (rvnar? g w) (rvm? g && w < 4)
+   (rvsh g f3 rd rs) (rvr 0 30 rs f3 rd | (rv64? g ? 8 0))                    ; sllw/srlw rd, rs, t5
+   (rvfld g w rs)
+    ([(3 << 20 | 11 << 15 | 1 << 12 | 30 << 7 | 0x13) (0xFFC << 20 | 11 << 15 | 7 << 12 | 11 << 7 | 0x13)]   ; slli t5, a1, 3; andi a1, a1, -4
+     + (w = 1 ? [(255 << 20 | 31 << 7 | 0x13)] [(16 << 12 | 31 << 7 | 0x37) (0xFFF << 20 | 31 << 15 | 31 << 7 | 0x13)])
+     + map (r \ rvsh g 1 r r) (31 . rs))
+   ; a4 the word old with new's field in it
+   (rvmrg new old) [(rvr 0 old new 4 14) (rvr 0 31 14 7 14) (rvr 0 old 14 4 14)]
    ; a read-modify-write: pointer r1, operand r2 -> the old value r0, the new r3. one exclusive
    ; loop (x64 a lock cmpxchg loop) whose branch back is counted here
    (armw g w op)
@@ -997,15 +1008,18 @@
                          'xor [(mpr 0x26 5 2 4)] 'nand [(mpr 0x24 5 2 4) (mpr 0x27 5 5 0)] 'set [(mpr 0x25 5 4 0)])
                  + [(mpr 0x21 6 5 0) (mpsc 6)]))
        (rv? g)
-        (: f3 (w = 4 ? 2 3)
+        (: f3 (w = 8 ? 3 2)
            lr (2 << 27 | 3 << 25 | 11 << 15 | f3 << 12 | 10 << 7 | 0x2F)             ; lr.aqrl a0, (a1)
-           sc (3 << 27 | 3 << 25 | 13 << 20 | 11 << 15 | f3 << 12 | 14 << 7 | 0x2F)   ; sc.aqrl a4, a3, (a1)
+           sc (rvsc f3 13)   ; sc.aqrl a4, a3, (a1)
            ops (op @ 'add [(rvr 0 12 10 0 13)] 'sub [(rvr 32 12 10 0 13)] 'and [(rvr 0 12 10 7 13)]
                      'or [(rvr 0 12 10 6 13)] 'xor [(rvr 0 12 10 4 13)]
                      'nand [(rvr 0 12 10 7 13) (0xFFF << 20 | 13 << 15 | 4 << 12 | 13 << 7 | 0x13)]
                      'set [(12 << 15 | 13 << 7 | 0x13)])
-           body ([lr] + ops + [sc])
-           [['raw (catall (map le4 (body + [(rvbr 1 14 0 (-4 * #body))])))]])       ; bnez a4, back
+           nar (rvnar? g w)
+           body ([lr] + ops + (nar ? (rvmrg 13 10 + [(rvsc 2 14)]) [sc]))   ; sc.w a4, a4 there
+           loop (body + [(rvbr 1 14 0 (-4 * #body))])                             ; bnez a4, back
+           (nar ? [['raw (catall (map le4 (rvfld g w '(12) + loop + [(rvsh g 5 10 10) (rvsh g 5 13 13)])))] [(w = 1 ? 'zx1 'zx2) 'r0]]
+              [['raw (catall (map le4 loop))]]))
        (: lx (w @ 1 0xE8D10F4F 2 0xE8D10F5F 0xE8510F00)                ; ldrex{b,h} r0, [r1]
           sx (w @ 1 0xE8C13F44 2 0xE8C13F54 0xE8413400)                ; strex{b,h} r4, r3, [r1]
           ops (op @ 'add [0xEB000302] 'sub [0xEBA00302] 'and [0xEA000302] 'or [0xEA400302] 'xor [0xEA800302]
@@ -1093,10 +1107,15 @@
              (mp? g)                                   ; ll a1; bne a1, v0 to the closing sync
               (mploop [(mpll 5) (0x14000000 | 5 << 21 | 2 << 16 | 5) 0 (mpr 0x21 6 4 0) (mpsc 6)])
              (rv? g)
-              (: f3 (w = 4 ? 2 3)
+              (: f3 (w = 8 ? 3 2)
                  lr (2 << 27 | 3 << 25 | 11 << 15 | f3 << 12 | 13 << 7 | 0x2F)             ; lr.aqrl a3, (a1)
-                 sc (3 << 27 | 3 << 25 | 12 << 20 | 11 << 15 | f3 << 12 | 14 << 7 | 0x2F)   ; sc.aqrl a4, a2, (a1)
-                 [['raw (catall (map le4 [lr (rvbr 1 13 10 12) sc (rvbr 1 14 0 -12)]))]])   ; bne a3, a0, out; bnez a4, back
+                 sc (rvsc f3 12)   ; sc.aqrl a4, a2, (a1)
+                 (rvnar? g w ?
+                    [['raw (catall (map le4 (rvfld g w '(10 12) + [lr (rvr 0 31 13 7 14) (rvbr 1 14 10 24)]   ; the field alone against a0
+                                             + rvmrg 12 13 + [(rvsc 2 14) (rvbr 1 14 0 -28)
+                                             (rvsh g 5 10 10) (rvsh g 5 13 13)])))]
+                     [(w = 1 ? 'zx1 'zx2) 'r0] [(w = 1 ? 'zx1 'zx2) 'r3]]
+                    [['raw (catall (map le4 [lr (rvbr 1 13 10 12) sc (rvbr 1 14 0 -12)]))]]))   ; bne a3, a0, out; bnez a4, back
              (: lx (w @ 1 0xE8D13F4F 2 0xE8D13F5F 0xE8513F00)                ; ldrex{b,h} r3, [r1]
                 sx (w @ 1 0xE8C12F44 2 0xE8C12F54 0xE8412400)                ; strex{b,h} r4, r2, [r1]
                 dmb (tw 0xF3BF8F5F)
@@ -1104,7 +1123,7 @@
           '((cmp r3 r0) (set eq r2) (mov r0 r3))))
    ; the expected value as the loop's own load leaves it: riscv's lr.w sign-extends, the
    ; exclusive loads elsewhere zero-extend (x64's cmpxchg reads the low w bytes)
-   (aexp g w) (? (x86? g || w = 8) () (rv? g && !(wasm? g)) (w = 4 ? '((sx4 r0))) [[(w @ 1 'zx1 2 'zx2 'zx4) 'r0]])
+   (aexp g w) (? (x86? g || w = 8) () (rvm? g && w = 4) '((sx4 r0)) [[(w @ 1 'zx1 2 'zx2 'zx4) 'r0]])
    ; i386 answers a float on x87's st(0) and gen keeps it in f0 (xmm0): an 8-byte cell under esp
    ; carries it across, each way, raw so no pass reads the cell (16-bit: 67 on memory, 66 on lea)
    (x87raw g fl in?)
@@ -3087,6 +3106,7 @@
      (clarr? ty ini) (imgbytes g ty <>>ini)          ; a wide literal at file scope: its init is the image
      ; a compound literal of the object's own aggregate (gcc's constant-literal extension): its init is the image
      (<ini = 'clit && aggish? ty && two? >>ini && tsz g <>ini = tsz g ty) (imgbytes g ty <>>ini)
+     (<ini = 'clit && atpad? ty && <><>ini = <>ty) (imgpad g [<ty <>ty] (tsz g ty) ini)
      ; ..and of a scalar, `(int){ 5 }`: its one item is the image
      (<ini = 'clit && !(aggish? <>ini) && two? >>ini)
       (<>>ini @ ('init (e . _)) (cgimage g ty e) (cgimage g ty <>>ini))
@@ -3117,7 +3137,7 @@
         (stru? ty)
           ; a bitfield takes no placement: it merges into its unit, overlaid on the flattened image
           (: e (peep (g 'stag) <>ty 0)
-             fields <e size <>e
+             fields <e size (tsz g ty)
              (place l cur acc bfs)                ; -> (((off items)..) ((uoff uty bits)..)) | 'bad
               (atom? l ? [acc bfs]
                (: it <l

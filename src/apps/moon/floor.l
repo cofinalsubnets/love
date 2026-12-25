@@ -12,6 +12,7 @@
    ; ?:'s two pointers: the first's type, or the other's where it alone has a prototype (C11 6.5.15p6)
    (ptrjoin a b) (fn? <>b && fnold? <>a ? b a)
    (stru? ('struct . _)) 1
+   (atpad? ty) (stru? ty && two? (drop 3 ty))   ; an atomic struct laid wider than its tag
    (bitf? ('bitfield . _)) 1             ; (bitfield uty bitoff width [n]); its lvalue is a unit address, n bytes when packed
    (bint? ('bint . _)) 1                 ; (bint n 's|'u [al]): C23's _BitInt(n), held in its container; al past 64 bits
    (cplxty? ty) (stru? ty && elem <>ty '("__cplx_double" "__cplx_float" "__cplx_ldouble"))   ; a seeded complex
@@ -61,7 +62,7 @@
     (? (ptr? ty) (tmptr tm)
        (enty? ty) (tysz tm stag (ty 2))
        (arr? ty) (<>>ty * tysz tm stag <>ty)
-       (stru? ty) <>(stag <>ty)
+       (stru? ty) (two? (drop 3 ty) ? (ty 3) <>(stag <>ty))   ; a fourth element: the size a padded atomic one lays at
        (bitf? ty) (two? (drop 4 ty) ? (ty 4) (tysz tm stag <>ty))   ; the unit's size: a packed one's own, else its declared type's
        (bint? ty) (tysz tm stag (bicont tm ty))
        (ty @ ('char || 'schar || 'cchar || 'uchar || 'bool || 'void) 1   ; void is gcc's: void * steps by bytes
