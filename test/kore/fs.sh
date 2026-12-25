@@ -73,9 +73,25 @@ korerun mv "$P/nosuchfile" "$P/n2" > /dev/null 2>&1; r=$?; [ $r -eq 1 ] || fail 
 # mv across devices: rename answers -EXDEV and mv copies then unlinks. only where /tmp is its own fs
 if [ "$(stat -c %d /tmp 2>/dev/null)" != "$(stat -c %d "$P" 2>/dev/null)" ]; then
   printf 'xdev\n' > /tmp/.kore-xdev
+  chmod 640 /tmp/.kore-xdev; touch -d @1000000000 /tmp/.kore-xdev
   korerun mv /tmp/.kore-xdev "$P/xdev" && [ -f "$P/xdev" ] && [ ! -e /tmp/.kore-xdev ] \
-    || fail "kore mv cross-device"
+    && [ "$(stat -c '%a %Y' "$P/xdev")" = "640 1000000000" ] || fail "kore mv cross-device"
+  # a tree goes whole: times, a link as a link, a fifo unread
+  X=$(mktemp -d /tmp/.kore-xdevXXXXXX); mkdir -p "$X/d/s"; printf 'f\n' > "$X/d/s/f"; ln -s s/f "$X/d/l"; mkfifo "$X/d/p"
+  touch -d @1000000000 "$X/d/s/f" "$X/d/s" "$X/d"
+  LOVE_NO_IMAGE= timeout 20 "$m" mv "$X/d" "$P/xtree" && [ ! -e "$X/d" ] && [ -p "$P/xtree/p" ] && [ "$(readlink "$P/xtree/l")" = s/f ] \
+    && [ "$(stat -c %Y "$P/xtree" "$P/xtree/s" "$P/xtree/s/f" | sort -u)" = 1000000000 ] || fail "kore mv of a tree cross-device"
+  # what is there is replaced, never written through; a directory that is not empty, or a file under one's name, stays
+  printf 'keep\n' > "$P/xkeep"; ln -s xkeep "$P/xl"; printf 'new\n' > "$X/n"
+  korerun mv "$X/n" "$P/xl" && [ ! -L "$P/xl" ] && [ "$(cat "$P/xkeep")" = keep ] && [ "$(cat "$P/xl")" = new ] || fail "kore mv cross-device onto a link"
+  mkdir "$X/xtree" "$X/xkeep"; printf 'q\n' > "$X/xtree/q"
+  korerun mv "$X/xtree" "$X/xkeep" "$P" > /dev/null 2>&1; r=$?
+  [ $r -eq 1 ] && [ -f "$X/xtree/q" ] && [ -d "$X/xkeep" ] && [ -f "$P/xtree/s/f" ] && [ -f "$P/xkeep" ] || fail "kore mv cross-device onto what must stay (rc $r)"
+  rm -r "$X"
 fi
+# cp -r of a directory into itself is refused, not chased
+mkdir -p "$P/self/in"; korerun cp -r "$P/self" "$P/self/in/x" > /dev/null 2>&1; r=$?
+[ $r -eq 1 ] && [ ! -e "$P/self/in/x" ] || fail "kore cp -r into itself (rc $r)"
 # chgrp: a group we are in by name and number; an unknown name refuses before any file moves
 printf 'g\n' > "$P/cg"
 korerun chgrp "$(id -gn)" "$P/cg" && [ "$(stat -c %G "$P/cg")" = "$(id -gn)" ] || fail "kore chgrp NAME"

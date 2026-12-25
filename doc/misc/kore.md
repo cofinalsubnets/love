@@ -145,7 +145,8 @@ carried and not baked).
   value op answers the value | () absence | a nom. src/inle/posix.c holds rename symlink readlink chmod chown utime
   umask rmdir hardlink (`link` the word belongs to the chain ctor). test/fs.l smokes them
   under test_hostnif. `!e` is the success test, `nom? e` the failure test, and a
-  specific errno matches by name (mv's `(= e 'exdev)` lane). test/kore/fs.sh
+  specific errno matches by name (mv's `(= e 'exdev)` lane, which copies as `cp -a` does and then
+  removes; both keep times to the millisecond, and not a link's own). test/kore/fs.sh
   carries a failure row per tool.
 * **exit codes.** 0 clean, 1 something failed (reported on err, the loop continued), 2 usage;
   diff keeps its classic 0/1/2 triple.

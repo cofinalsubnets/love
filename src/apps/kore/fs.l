@@ -444,6 +444,54 @@
            (udie 1 (who + ": target " + dst + " is not a directory"))
           (: ok (foldl (ok \ src \ (each1 src (udest src dst) ? ok 0)) 1 srcs)
              (ok ? 0 1))))
+   ; whether d would land inside the directory s: some directory above it is s
+   (uinside? s d)
+    (: (id q) (stat q @ st (two? st && charm? (ust-at st 11) && ust-at st 8 ? [(st 11) (st 8)]))
+       me (id s)
+       (up q was) (id q @ i (? (!i || i = was) 0 (i = me) 1 (up (q + "/..") i)))
+       (me ? (up (udir d) ()) 0))
+   ; the copy under cp and under mv across filesystems. a link lands as a link where kind says
+   ; one; r? makes a fifo or a device anew, never reading it; p? keeps owner, mode and time, an
+   ; owner refused costing the setuid bits. may is asked before an entry lands, said told after
+   (ucpwalk who r? p? kind may said)
+    (: (no what q) (usay-err (who + ": cannot " + what + " " + q))
+       (keep st d)
+        (: own? (lchown d (st 4) (st 5) ? 0 1)
+           _ (chmod d (st 2 & (own? ? 4095 511)))
+           (utime d (st 1)))
+       (link s d)
+        (: tg (readlink s) st (lstat s)
+           _ (ukind d ? (unlink d))
+           (? !(string? tg) (no "read" s)
+              (symlink tg d) (no "create" d)
+              (: _ (p? ? (lchown d (st 4) (st 5))) 1)))
+       (file s d)
+        (: st (stat s)
+           new? (r? && two? st && elem (61440 & st 2) '(4096 8192 24576 49152))
+           k (? !new? (ucopy1 who s d)
+                (umknod who d (st 2) (ust-at st 12)) (no "create" d)
+                (: _ (chmod d (4095 & st 2)) 1))
+           _ (k && p? && two? st ? (keep st d))
+           k)
+       ; top-down: a directory laid first, its entries after, its mode last
+       (tree s d)
+        (udirp d ? 0 (mkdir d 493, said s d),
+         (!(udirp d) ? (no "create" d)
+          (: ok (foldl (ok \ nm \ (: sp (s + "/" + nm) dp (d + "/" + nm)
+                                     k (? (kind sp = 'dir) (tree sp dp)
+                                          (may sp dp) (one sp dp)
+                                          1)
+                                     (k ? ok 0)))
+                       1 (readdir s))
+             st (stat s)
+             _ (? !(two? st) ()
+                  p? (keep st d)
+                  (chmod d (4095 & st 2)))
+             ok)))
+       (one s d) (: k (kind s = 'link ? (link s d) (file s d)) _ (k ? (said s d)) k)
+       (s \ d \ (? !(kind s = 'dir) (one s d)
+                   (uinside? s d) (no "copy into itself" s)
+                   (tree s d))))
    (cp-main as)
     (: fo (uflags "cp" as '(116) "afinpPLrRtuv")
        t <fo
@@ -454,50 +502,39 @@
        how (uoptlast as '(102 105 110) '(116) ())
        (said s d) (t 118 ? (say out ("'" + s + "' -> '" + d + "'\n")) 0)
        (kind q) (deref? ? (? (udirp q) 'dir (ukind q) 'file ()) (ukind q))
-       ; one thing that is not a directory
-       (one1 s d)
-        (: k (kind s = 'link ?
-              (readlink s @ tg
-               (ukind d ? (unlink d) 0,
-                (string? tg ? (symlink tg d ? (usay-err ("cp: cannot create " + d)) 1)
-                 (usay-err ("cp: cannot read " + s)))))
-              (: k (ucopy1 "cp" s d)
-                 st (k && p? ? (stat s))
-                 (two? st ? (utime d <>st) 0,
-                  k)))
-           (k ? (said s d) 0,
-            k))
-       ; -r is top-down: a directory laid first, its entries after, its mode last
-       (tree s d)
-        (udirp d ? 0 (mkdir d 493, said s d),
-         (!(udirp d) ? (usay-err ("cp: cannot create " + d))
-          (: ok (foldl (ok \ nm \ (: sp (s + "/" + nm) dp (d + "/" + nm)
-                                     k (? (kind sp = 'dir) (tree sp dp)
-                                          (uclob "cp" how (t 117) sp dp) (one1 sp dp)
-                                          1)
-                                     (k ? ok 0)))
-                       1 (readdir s))
-             st (stat s)
-             (two? st ? (chmod d (4095 & <>>st)) 0,
-              p? && two? st ? (utime d <>st) 0,
-              ok))))
+       walk (ucpwalk "cp" r? p? kind (uclob "cp" how (t 117)) said)
        (one src dst)
         (kind src @ k
          (? !k (usay-err ("cp: cannot stat " + src))
-            (k = 'dir) (r? ? (tree src dst) (usay-err ("cp: -r not given; omitting directory " + src)))
-            (uclob "cp" how (t 117) src dst) (one1 src dst)
+            (k = 'dir) (r? ? (walk src dst) (usay-err ("cp: -r not given; omitting directory " + src)))
+            (uclob "cp" how (t 117) src dst) (walk src dst)
             1))
        (cp-srcs "cp" (fo 1) (uoptv t 116) one))
    (mv-main as)
     (: fo (uflags "mv" as '(116) "finuvt")
        t <fo
        how (uoptlast as '(102 105 110) '(116) ())
+       (gone q)
+        (: d? (ukind q = 'dir)
+           ok (d? ? (foldl (ok \ nm \ (gone (q + "/" + nm) ? ok 0)) 1 (readdir q)) 1)
+           (? !ok 0
+              (d? ? (rmdir q) (unlink q)) (usay-err ("mv: cannot remove " + q))
+              1))
+       copy (ucpwalk "mv" 1 1 ukind (_ \ _ \ 1) (_ \ _ \ 0))
+       ; across filesystems: what is there goes, src is copied whole, and only then goes
+       (long src dst)
+        (: d? (ukind src = 'dir) k (ukind dst)
+           (? (d? && uinside? src dst) (usay-err ("mv: cannot move into itself " + src))
+              (k && !(d? = (k = 'dir))) (usay-err ("mv: cannot replace " + dst + " with " + src))
+              (k && (d? ? (rmdir dst) (unlink dst))) (usay-err ("mv: cannot replace " + dst))
+              (copy src dst) (gone src)
+              0))
        (one src dst)
         (? !(ukind src) (usay-err ("mv: cannot stat " + src))
            !(uclob "mv" how (t 117) src dst) 1
            (: e (rename src dst)
               k (? !e 1
-                   (e = 'exdev) (ucopy1 "mv" src dst ? (unlink src, 1) 0)  ; the long way
+                   (e = 'exdev) (long src dst)
                    (usay-err ("mv: cannot move " + src)))
               (k && t 118 ? (say out ("renamed '" + src + "' -> '" + dst + "'\n")) 0,
                k)))
