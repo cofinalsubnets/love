@@ -2673,6 +2673,7 @@
                               res (more ><>r (<r . acc))
                               (fn? (e 1) ? 0 (old = 'none ? (pull (ps 'locals) nm 0) (pin (ps 'locals) nm old)),
                                res))
+                          (fn? <><r && peekp <>r "{") (blame <>r "nested function '\(<<r)' is not supported")
                           (: rest (want <>r ";")
                              es (filter (e \ !(fn? <>e)) (rev (<r . acc)))
                              ; extern entries hoist to the TU's top, for gen's global pass
@@ -3629,6 +3630,24 @@
                                ; a global declaration; the first declarator's stars came off `sr`
                                (one (patt (plabel ps (pgreg ps ts2 name (leadregister? ps ts)) name)) name (two? fpty ? fpty rty) @ first
                                   (two? first ? (more <>first [<first]))))))))))))
+   ; the name standing for a type where token i of l stopped the parse | (): two names opening
+   ; a declaration, or a name past the specifiers that open form i0. gcc's unknown type name
+   (unktype ps l i i0)
+    (: (at k) (k < 0 ? () (clat l k @ c (two? c ? <c)))
+       (tk? k ss) (at k @ t (two? t && any (tp? t) ss))
+       (nm? t) (two? t && tkk t = 'id && !(qual? t))
+       (nty? t) (nm? t && !(tkbty? ps t))
+       (rec? k) (tkw? (at k) 'struct || tkw? (at k) 'union)
+       ; what may stand before a declaration, at token k: an enum's or an initializer's `{` may not
+       (opens? k) (? (k < i0 || tk? k '(";" "}")) 1
+                     (tk? k '("{")) (tk? (k - 1) '(")" ";" "}") || rec? (k - 1) || (nm? (at (k - 1)) && rec? (k - 2)))
+                     (tk? k '("(")) (tkw? (at (k - 1)) 'for)
+                     (at k @ t (two? t && qual? t && opens? (k - 1))))
+       (skip c) (? (atom? c) c (qual? <c || (tkk <c = 'kw && elem (tkv <c) '(static extern register typedef))) (skip (qskip c)) c)
+       c (clat l i) p (skip c)
+       (? (nm? (at i) && nty? (at (i - 1)) && tk? (i + 1) '(";" "=" "," "[" "(" ":") && opens? (i - 2)) (tkv (at (i - 1)))
+          (two? p && (i = i0 || #p < #c) && nty? <p && two? >p && (nm? <>p || tp? <>p "*")) (tkv <p)
+          ()))
    ; a parse refusal names where it stood: stamp just this form and re-run ptop, marking. the
    ; furthest token reached is the site; the form's first token is the fallback, for a form
    ; dying before any mark or a re-parse that succeeds (ps keeps half-registered typedefs)
@@ -3647,7 +3666,9 @@
        why (peep far 'wseq () = peep far 'seq () ? (far 'why))
        (atom? t ? (gripe () () () "parse error at end of input")
           (gripe (two? dt ? (filof t) (filat spans i0)) <>>t ()
-                 (why ? why "parse error near \(spell t)"))))
+                 (? why why
+                    (unktype ps toks (two? dt ? (seqof dt) i0) i0 @ u
+                       (u ? "unknown type name '\(u)'" "parse error near \(spell t)"))))))
    ; C11 6.7p4: a redeclared file-scope object keeps a compatible type, compared by shape:
    ; scalar, pointer, struct, and two different arithmetic types
    (tyshape t) (? (atom? t) t (ptr? t) 'ptr (arr? t) 'arr (stru? t) t (fn? t) 'fn 'other)
