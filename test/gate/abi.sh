@@ -51,8 +51,6 @@ fi
 rm -rf "$d"; mkdir -p "$d/b" "$d/res"; d=`cd "$d" && pwd`
 echo "ABI $d${a64_via:+ (run by $a64_via)}"
 fl="-w -Wno-psabi -O2 -fno-pie -fno-stack-protector"
-# our link takes no relaxation and no unwind table's add/sub pairs
-case $t in rv64|rv32) fl="$fl -mno-relax -fno-asynchronous-unwind-tables -fno-unwind-tables" ;; esac
 die() { echo "FAIL $name: $*"; exit 1; }
 # a peer needs its target's libc
 echo 'int main(void) { return 0; }' > $d/probe.c

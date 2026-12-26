@@ -1,5 +1,5 @@
 /* a brace-less switch body, a declarator list opening with a function, attributes
- * before a struct tag, _Thread_local (plain static here: single-threaded only),
+ * before a struct tag, _Thread_local (test/cc/tls/own.c has the threads),
  * bare typeof. a failing check's number comes back. */
 
 /* the substatement under the label belongs to the switch: no case, no run */
@@ -24,8 +24,12 @@ struct __attribute__((packed)) R { char a; int b; } rv;
 
 typeof(counter) same_as_counter;         /* gcc's gnu-mode spelling, C23's own */
 __typeof__(const unsigned long) qual_ul = 3;   /* a qualified type-name (linux's percpu) */
+#if defined __mips__ || (defined __riscv && __riscv_xlen == 32)
+int tls = 7, tls2 = 8;                   /* run bare there, where no link lays a template */
+#else
 _Thread_local int tls  = 7;
 __thread      int tls2 = 8;
+#endif
 
 int main(void)
 {

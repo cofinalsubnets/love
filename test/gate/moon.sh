@@ -565,11 +565,47 @@ readelf -lW "$ho/.tls2" | grep -q 'GNU_STACK .* RW  ' || fail "the link laid no 
 moonrun -o "$ho/.tlsb" test/cc/tls/bare.c "$ho/.tlsp2.o" "$ho/.tlsd.o" > "$ho/.tls.log" 2>&1 \
   || { cat "$ho/.tls.log" >&2; fail "tls: mooncc could not link bare.c"; }
 "$ho/.tlsb" || fail "tls: a program calling no libc read its thread-locals wrong (exit $?)"
-# ..but mooncc's __thread is a plain global, and the link refuses its read of gcc's
-printf 'extern __thread int tl_ext;\nint main(void) { return tl_ext; }\n' > "$ho/.tlsplain.c"
+# ..mooncc's own, under either link, each compiler reading the other's
+for o in 0 2; do
+  moonrun -O$o -g -o "$ho/.tlso" test/cc/tls/own.c test/cc/tls/far.c > "$ho/.tls.log" 2>&1 \
+    || { cat "$ho/.tls.log" >&2; fail "tls: mooncc -O$o could not build own.c"; }
+  "$ho/.tlso" || fail "tls: mooncc -O$o's thread-locals read wrong (exit $?)"
+  for f in own far; do
+    moonrun -O$o -c -o "$ho/.tls$f.o" test/cc/tls/$f.c > "$ho/.tls.log" 2>&1 || { cat "$ho/.tls.log" >&2; fail "tls: mooncc -O$o -c $f.c"; }
+    $cc_g -O$o -fno-pie -fno-stack-protector -c -o "$ho/.tlsg$f.o" test/cc/tls/$f.c || fail "tls: gcc -O$o could not build $f.c"
+  done
+  for f in own far; do
+    moonrun -O$o -S -o "$ho/.tls$f.s" test/cc/tls/$f.c > "$ho/.tls.log" 2>&1 || { cat "$ho/.tls.log" >&2; fail "tls: mooncc -O$o -S $f.c"; }
+  done
+  $cc_g -no-pie -o "$ho/.tlsx" "$ho/.tlsown.s" "$ho/.tlsfar.s" -lpthread || fail "tls: gcc could not take mooncc's -S at -O$o"
+  "$ho/.tlsx" || fail "tls: mooncc's -S reads wrong at -O$o (exit $?)"
+  for p in "own gfar" "gown far"; do
+    set -- $p
+    $cc_g -no-pie -o "$ho/.tlsx" "$ho/.tls$1.o" "$ho/.tls$2.o" -lpthread || fail "tls: gcc could not link $p at -O$o"
+    "$ho/.tlsx" || fail "tls: $p under gcc's link at -O$o (exit $?)"
+    moonrun -no-pie -o "$ho/.tlsx" "$ho/.tls$1.o" "$ho/.tls$2.o" > "$ho/.tls.log" 2>&1 || { cat "$ho/.tls.log" >&2; fail "tls: mooncc could not link $p at -O$o"; }
+    "$ho/.tlsx" || fail "tls: $p under mooncc's link at -O$o (exit $?)"
+  done
+done
+# ..a plain read of a thread-local is refused at the link
+printf 'extern int tl_ext;\nint main(void) { return tl_ext; }\n' > "$ho/.tlsplain.c"
 moonrun -o "$ho/.tlsplain" "$ho/.tlsplain.c" "$ho/.tlsd.o" > "$ho/.tls.log" 2>&1 \
   && fail "tls: a plain read of gcc's thread-local linked"
 grep -q link-tls-plain "$ho/.tls.log" || { cat "$ho/.tls.log" >&2; fail "tls: a plain read of a thread-local was not refused by name"; }
+# ..and where it means nothing, by name
+tlsno() {
+  printf '%s\n' "$3" > "$ho/.tlsno.c"
+  moonrun -t $1 -c -o "$ho/.tlsno.o" "$ho/.tlsno.c" > "$ho/.tls.log" 2>&1 && fail "tls: -t $1 took: $3"
+  grep -q -- "$2" "$ho/.tls.log" || { cat "$ho/.tls.log" >&2; fail "tls: -t $1 did not name its refusal of: $3"; }; }
+tlsno x64 "is 'static' or 'extern'" 'void f(void) { _Thread_local int x; }'
+tlsno x64 "both thread-local and not" 'int x; extern _Thread_local int x;'
+tlsno x64 "both thread-local and not" '_Thread_local int x; extern int x;'
+tlsno x64 "on a function" '_Thread_local int f(void);'
+tlsno x64 "on a typedef" 'typedef _Thread_local int T;'
+tlsno x64 "on a typedef" 'void f(void) { typedef _Thread_local int T; }'
+tlsno x64 "on a member" 'struct s { int a; _Thread_local int x; };'
+tlsno x64 "on a parameter" 'int f(int a, __thread int x);'
+tlsno x64 "initializer of 'p'" '_Thread_local int x; int *p = &x;'
 
 # gcc's got loads linked by mooncc (-fPIC -fno-plt): a load from the slot relaxed to a lea, a call and
 # a tail jump through it to direct ones, as ld does; at -O0 and -O2, and again from gcc's -S, whose
@@ -1801,9 +1837,10 @@ vla='int m(int n){ int a[n]; a[n - 1] = 1; int (*p)[n] = &a; return (*p)[n - 1] 
 # __CHAR16_TYPE__ and __CHAR32_TYPE__ as gcc and clang lay them: the least unsigned types
 chty='_Static_assert(_Generic((__CHAR16_TYPE__) 0, __UINT_LEAST16_TYPE__: 1, default: 0) && _Generic((__CHAR32_TYPE__) 0, __UINT_LEAST32_TYPE__: 1, default: 0), "char types");\n'
 for t in x64 i386 i386m16 a64 rv64 rv32 t32 t32sp t16 t32a mips xtensa wasm avr; do
-  for mac in __STDC_NO_THREADS__ __STDC_UTF_16__ __STDC_UTF_32__; do
+  for mac in __STDC_UTF_16__ __STDC_UTF_32__; do
     c11feat "$t" "$mac" 1
   done
+  case $t in x64|a64|i386|rv64|rv32|t32a|mips) c11feat "$t" __STDC_NO_THREADS__ 0 ;; *) c11feat "$t" __STDC_NO_THREADS__ 1 ;; esac
   featby "$t" __STDC_NO_COMPLEX__ "$cx"
   featby "$t" __STDC_NO_VLA__ "$vla"
   featby "$t" __STDC_NO_ATOMICS__ "$atm"
@@ -2457,6 +2494,51 @@ if command -v aarch64-linux-gnu-gcc > /dev/null && command -v qemu-aarch64 > /de
   [ $a -eq 42 ] || fail "an a64 -shared object's data imports under ld.so (got $a want 42)"
 fi
 
+# -- a library's thread-locals: gcc's build of the pair is the oracle. each library over the same
+# program, three threads: ours, our object by gcc's link, gcc's objects of each model by ours,
+# our -S by gcc; then the pair as one static program, and under the system loader
+# ltls CC RUN FLAGS LABEL: moonrun's flags, the cross gcc and what runs its programs
+ltls() {
+  lc=$1 lr=$2 lf=$3 ln=$4 lx=$ho/.ltls.$4 li=$5 lu=$6
+  ltgo() { timeout 120 $lr "$1" > "$lx.got" 2> /dev/null && cmp -s "$lx.want" "$lx.got" || fail "tls: $ln, $2 answers wrong"; }
+  ltlib() {
+    $lc -O1 -o "$lx.x" test/cc/tls/somain.c "$lx.so" -Wl,-rpath,"$PWD/$ho" -rdynamic -lpthread > "$lx.log" 2>&1 || { cat "$lx.log" >&2; fail "tls: $ln, $1 does not link"; }
+    ltgo "$lx.x" "$1"; }
+  ltmoon() { moonrun $lf "$@" > "$lx.log" 2>&1 || { cat "$lx.log" >&2; fail "tls: $ln, mooncc $*"; }; }
+  $lc -O1 -shared -fPIC -o "$lx.so" test/cc/tls/so.c || fail "tls: $ln, the oracle library"
+  $lc -O1 -o "$lx.x" test/cc/tls/somain.c "$lx.so" -Wl,-rpath,"$PWD/$ho" -rdynamic -lpthread || fail "tls: $ln, the oracle program"
+  $lr "$lx.x" > "$lx.want" || fail "tls: $ln, the oracle"
+  [ "$(wc -l < "$lx.want")" -eq 3 ] || fail "tls: $ln, the oracle printed no three lines"
+  for o in 0 2; do
+    ltmoon -O$o -shared -o "$lx.so" test/cc/tls/so.c; ltlib "our library at -O$o"
+    ltmoon -O$o -fPIC -c -o "$lx.o" test/cc/tls/so.c
+    $lc -shared -o "$lx.so" "$lx.o" || fail "tls: $ln, gcc's link of our object"; ltlib "our object at -O$o by gcc's link"
+    ltmoon -O$o -o "$lx.s1" "$lx.o" test/cc/tls/somain.c; ltgo "$lx.s1" "our -fPIC object at -O$o in a static program"
+    ltmoon -O$o -dynamic-linker "$li" -o "$lx.d1" test/cc/tls/so.c test/cc/tls/somain.c -l:libc.so.6
+    ltgo "$lx.d1" "a -dynamic-linker program at -O$o"
+  done
+  for lm in "" $lu; do
+    $lc -O2 -fPIC $lm -c -o "$lx.o" test/cc/tls/so.c || fail "tls: $ln, gcc $lm"
+    ltmoon -shared -o "$lx.so" "$lx.o"; ltlib "gcc's object ($lm) by our link"
+    ltmoon -o "$lx.s2" "$lx.o" test/cc/tls/somain.c; ltgo "$lx.s2" "gcc's object ($lm) in a static program"
+  done
+}
+ltls "$cc_g" "" "" x64 /lib64/ld-linux-x86-64.so.2 "-ftls-model=initial-exec -mtls-dialect=gnu2"
+moonrun -fPIC -S -o "$ho/.ltls.s" test/cc/tls/so.c > /dev/null 2>&1 && $cc_g -shared -o "$ho/.ltls.x64.so" "$ho/.ltls.s" || fail "tls: x64, gcc could not take mooncc -fPIC -S"
+lx=$ho/.ltls.x64 lc=$cc_g lr= ln=x64; ltlib "our -S"
+for t in a64:aarch64:/lib/ld-linux-aarch64.so.1 rv64:riscv64:/lib/ld-linux-riscv64-lp64d.so.1; do
+  t2=${t#*:} t1=${t%%:*}; tm=${t2%%:*} ti=${t2#*:}
+  if command -v $tm-linux-gnu-gcc > /dev/null && command -v qemu-$tm > /dev/null && [ -e "/usr/$tm-linux-gnu$ti" ]; then
+    ltls "$tm-linux-gnu-gcc" "qemu-$tm -L /usr/$tm-linux-gnu" "-t $t1" $t1 "$ti" -ftls-model=initial-exec
+  else
+    gate_partly "  (a library's thread-locals on $t1 skipped: no $tm-linux-gnu-gcc, qemu-$tm or its glibc)"
+  fi
+done
+# ..an object laid for a program refuses, by the name of the flag it wants
+moonrun -c -o "$ho/.ltls.o" test/cc/tls/so.c > /dev/null 2>&1 || fail "tls: mooncc -c so.c"
+moonrun -shared -o /dev/null "$ho/.ltls.o" 2>&1 | grep -q 'compile it with -fpic' || fail "tls: a program's thread-local in a -shared object was not refused by name"
+echo "tls: a library's thread-locals, ours and gcc's, by either link, over three threads"
+
 # -- -shared with a _start: run by the system loader itself, its libc named exactly
 cat > "$ho/.sorun.c" <<'EOF'
 #include <dlfcn.h>
@@ -2491,6 +2573,29 @@ if command -v qemu-aarch64 > /dev/null && [ -e /usr/aarch64-linux-gnu/lib/ld-lin
 else
   gate_partly "  (-dynamic-linker on a64 skipped: no qemu-aarch64 or /usr/aarch64-linux-gnu)"
 fi
+# a weak symbol nothing defines is null wherever the image lands, one defined is itself: our object
+# and other compilers', static, slid by our startup and by the loader's
+wkrun() { "$ho/.wk"; a=$?; [ $a -eq 42 ] || fail "weak: $1 (got $a want 42)"; }
+for o in 0 2; do
+  for p in "" -pie; do
+    moonrun -O$o $p -o "$ho/.wk" test/cc/got/weakmain.c test/cc/got/weak.c > "$ho/.wk.log" 2>&1 || { cat "$ho/.wk.log" >&2; fail "weak: mooncc -O$o $p"; }
+    wkrun "mooncc -O$o $p"
+  done
+  for k in "$cc_g" clang; do
+    command -v ${k%% *} > /dev/null || { gate_partly "  (weak: no $k)"; continue; }
+    $k -O$o -w -fPIC -c -o "$ho/.wk.o" test/cc/got/weak.c || fail "weak: $k -O$o could not build weak.c"
+    for p in "" -pie "-dynamic-linker /lib64/ld-linux-x86-64.so.2"; do
+      wl=; case "$p" in -d*) wl=-l:libc.so.6 ;; esac
+      moonrun $p -o "$ho/.wk" test/cc/got/weakmain.c "$ho/.wk.o" $wl > "$ho/.wk.log" 2>&1 \
+        || { cat "$ho/.wk.log" >&2; fail "weak: $k -O$o's object did not link $p"; }
+      wkrun "$k -O$o's object, linked $p"
+    done
+  done
+done
+# a -pie program that asks nothing of libc still has its data's addresses slid
+printf 'int z = 42; int *volatile p = &z;\nint main(void) { return *p; }\n' > "$ho/.wk.c"
+moonrun -pie -o "$ho/.wk" "$ho/.wk.c" > /dev/null 2>&1 || fail "mooncc -pie with an address in its data"
+wkrun "a -pie program's address in data, no libc asked for"
 # ..musl's loader is its libc, and its start takes glibc's leading arguments
 if [ -e /lib/ld-musl-x86_64.so.1 ]; then
   moonrun -dynamic-linker /lib/ld-musl-x86_64.so.1 -o "$ho/.dynmu" "$ho/.dyn.c" -l:libc.so > /dev/null 2>&1 || fail "mooncc -dynamic-linker musl"
@@ -2526,6 +2631,36 @@ if command -v qemu-riscv64 > /dev/null && [ -e /usr/riscv64-linux-gnu/lib/ld-lin
   [ $a -eq 42 ] || fail "an rv64 -shared object dlopened: plt import, abs64 import, relative (got $a want 42)"
   printf '#include <string.h>\nint main(void){unsigned long (*q)(char const *) = strlen; return (int) q("ab");}\n' > "$ho/.dynaddr.c"
   moonrun -t rv64 -dynamic-linker $rl -o /dev/null "$ho/.dynaddr.c" -l:libc.so.6 2>&1 | grep -q "link-import-addr" || fail "an rv64 import's address was not refused"
+  # gcc's -fPIC objects: an address through the got, the loader's slot for an import, the link's own else
+  if command -v riscv64-linux-gnu-gcc > /dev/null; then
+    rvrun() { env -i A=1 qemu-riscv64 -L /usr/riscv64-linux-gnu "$1"; a=$?; [ $a -eq 42 ] || fail "rv64 got: $2 (got $a want 42)"; }
+    cat > "$ho/.rvenv.c" <<'EOF'
+extern char **environ; unsigned long strlen(const char *); extern int nope __attribute__((weak));
+int main(void) { unsigned long (*volatile q)(const char *) = strlen; int *volatile z = &nope;
+  return z ? 1 : !environ || !environ[0] || environ[1] ? 2 : q("abcd") == 4 && q == strlen ? 42 : 3; }
+EOF
+    for o in 0 2; do
+      riscv64-linux-gnu-gcc -O$o -fPIC -c -o "$ho/.rvaddr.o" test/cc/got/addr.c || fail "rv64 got: gcc -O$o could not build addr.c"
+      for pie in "" -pie; do
+        moonrun -t rv64 $pie -o "$ho/.rvaddr" test/cc/got/addrmain.c "$ho/.rvaddr.o" > "$ho/.got.log" 2>&1 || { cat "$ho/.got.log" >&2; fail "rv64 got: gcc -O$o's object did not link $pie"; }
+        rvrun "$ho/.rvaddr" "gcc -O$o's object, linked $pie"
+      done
+      moonrun -t rv64 -shared -o "$ho/librvaddr.so" "$ho/.rvaddr.o" > "$ho/.got.log" 2>&1 || { cat "$ho/.got.log" >&2; fail "rv64 got: gcc -O$o's object did not link -shared"; }
+      riscv64-linux-gnu-gcc -w -fPIC -o "$ho/.rvaddrm" test/cc/got/addrmain.c "$ho/librvaddr.so" -Wl,-rpath,"$PWD/$ho" || fail "rv64 got: gcc could not link our library"
+      rvrun "$ho/.rvaddrm" "gcc -O$o's object in our -shared library"
+      riscv64-linux-gnu-gcc -O$o -fno-builtin -fPIC -c -o "$ho/.rvenv.o" "$ho/.rvenv.c" || fail "rv64 got: gcc -O$o could not build rvenv.c"
+      moonrun -t rv64 -dynamic-linker $rl -o "$ho/.rvenv" "$ho/.rvenv.o" -l:libc.so.6 > "$ho/.got.log" 2>&1 || { cat "$ho/.got.log" >&2; fail "rv64 got: gcc -O$o's program did not link -dynamic-linker"; }
+      rvrun "$ho/.rvenv" "gcc -O$o's program under ld.so"
+    done
+    # what is no load of the slot refuses
+    for ins in "v|sd a1,%pcrel_lo(1b)(a0)" "v|addi a0,a0,%pcrel_lo(1b)" "v+8|ld a0,%pcrel_lo(1b)(a0)"; do
+      printf '%s\n' '.globl main, v' main: "1: auipc a0,%got_pcrel_hi(${ins%%|*})" "${ins#*|}" .data v: '.quad 1, 2' > "$ho/.rvref.s"
+      riscv64-linux-gnu-gcc -c -o "$ho/.rvref.o" "$ho/.rvref.s" || fail "rv64 got: the refusal's object"
+      moonrun -t rv64 -o /dev/null "$ho/.rvref.o" 2>&1 | grep -q 'link-got "v"' || fail "rv64 got: '$ins' was not refused"
+    done
+  else
+    gate_partly "  (gcc's -fPIC objects on rv64 skipped: no riscv64-linux-gnu-gcc)"
+  fi
 else
   gate_partly "  (-dynamic-linker and -shared on rv64 skipped: no qemu-riscv64 or /usr/riscv64-linux-gnu)"
 fi

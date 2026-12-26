@@ -205,6 +205,12 @@
    (mips-la d label)
     (mr d @ dn [(fix 4 'mhi16 label (mips-word 'lui [dn 0])) (fix 4 'mlo16 label (mips-word 'addiu [dn dn 0]))])
 
+   ;; tpa: this thread's copy of a thread-local, local exec: rdhwr $29, then the offset's halves
+   ;; (R_MIPS_TLS_TPREL_HI16, _LO16)
+   (mips-tpa d label)
+    (mr d @ dn (mo 'rdhwr [dn 29] + [(fix 0 ['elf 49] label 0)] + mo 'lui [1 0] + mo 'addu [dn dn 1]
+                + [(fix 0 ['elf 50] label 0)] + mo 'addiu [dn dn 0]))
+
    mips-emitters (emsof
         [('li . mips-li) ('mov . mips-mov) ('cmp . mips-cmp) ('test . mips-test)
           ('add . mips-alu 'add) ('sub . mips-alu 'sub) ('and . mips-alu 'and)
@@ -227,7 +233,7 @@
           ('inc . (d \ m-addk (mr d) (mr d) 1)) ('dec . (d \ m-addk (mr d) (mr d) -1))
           ('clz . (d \ s \ mo 'clz [(mr d) (mr s)]))
           ('set . mips-set) ('jmp . mips-jmp) ('br . mips-br) ('call . mips-call)
-          ('jmpr . mips-jmpr) ('jmpt . mips-jmpt) ('callr . mips-callr) ('la . mips-la)
+          ('jmpr . mips-jmpr) ('jmpt . mips-jmpt) ('callr . mips-callr) ('la . mips-la) ('tpa . mips-tpa)
           ('raw . 1)
           ('ret . (mo 'jr [31] + mnop))
           ('sys . (mo 'syscall ()))

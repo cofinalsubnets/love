@@ -1330,7 +1330,28 @@ struct __love_mt { int threads, lock, klock, tls; void (*dtor[128])(void *); uns
                    char const *tlsimg; unsigned long tlsfile, tlsblk, tlsalign; long tlsoff; void *mtp, *mself, *reap; int rlock; long mktid; };   /* klock guards the keys; tls is i386's GDT entry, 0 before the first thread */
 extern struct __love_mt __love_mt;
 extern void (*__love_forkhook)(int);   /* fork.c's, set by pthread_atfork */
-/* the pt_tls template (tlsimg 0 without one): a thread's copy lies tlsoff from its thread pointer */
+/* the pt_tls template (tlsimg 0 without one): a thread's copy lies tlsoff from its thread pointer.
+ * x64 and i386 (variant II) end the copy at tp, whose first word points at itself. the rest
+ * (variant I) lay it past a control block: a64's and arm's two words at tp, the first the
+ * thread's record; riscv's copy starts at tp and mips's 0x7000 under it, the record's word
+ * just below the copy, in TlsFront bytes */
+#if defined(__riscv) || defined(__mips__)
+# define TlsFront (__love_mt.tlsalign > 16 ? __love_mt.tlsalign : 16)
+#else
+# define TlsFront 0
+#endif
+#if defined(__mips__)
+# define TlsBias 0x7000
+#else
+# define TlsBias 0
+#endif
+#if defined(__x86_64__) || defined(__i386__)
+# define TlsSelfEnd 1
+#elif defined(__riscv) || defined(__mips__)
+# define TlsRec(tp) ((void **) ((char *) (tp) - TlsBias) - 1)
+#else
+# define TlsRec(tp) ((void **) (tp))
+#endif
 void __love_tlscopy(void *tp);
 long __love_clone(long flags, void *sp, int *ptid, int *ctid, void *tls);
 void *__love_tp(void);

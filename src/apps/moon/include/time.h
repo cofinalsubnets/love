@@ -35,5 +35,7 @@ unsigned long strftime(char*, unsigned long, char const*, struct tm const*);
 int clock_gettime(int, struct timespec*), nanosleep(struct timespec const*, struct timespec*),
     clock_nanosleep(int, int, struct timespec const*, struct timespec*);
 #define TIMER_ABSTIME 1
+#define TIME_UTC 1
+int timespec_get(struct timespec*, int);
 time_t time(time_t*);
 clock_t clock(void);

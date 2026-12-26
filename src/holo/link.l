@@ -171,15 +171,16 @@
    (ld-mreladd s base es syms)
     (: (w o) (rdbe s (base + o) 4)
        (sx v b) (: m (2 ** b) h (m // 2) ((v & (m - 1) ^ h) - h))
-       (lo16 l sy) (? (l = ()) (scare 'link-mips-hi16 sy)
-                      (<l 1 = 6 && <l 2 = sy) (sx (w (<l 0)) 16)
-                      (lo16 >l sy))
+       (lo16 l n sy) (? (l = ()) (scare 'link-mips-hi16 sy)
+                        (<l 1 = n && <l 2 = sy) (sx (w (<l 0)) 16)
+                        (lo16 >l n sy))
        (add e l) (: k (e 1) v (w (e 0))
                     (? (k = 2) (sx v 32)
                        (k = 4) (: a ((v & 0x3ffffff) << 2) (peep (peep syms (e 2) ()) 1 0 = 0 ? a (sx a 28)))
                        (k = 10) (sx v 16 << 2)
-                       (k = 6) (sx v 16)
-                       (k = 5 || k = 9 && peep (peep syms (e 2) ()) 1 0 = 0) (((v & 0xffff) << 16) + lo16 l (e 2))
+                       (elem k '(6 50)) (sx v 16)                          ; 49 and 50 a thread-local's pair
+                       (k = 49) (((v & 0xffff) << 16) + lo16 l 50 (e 2))
+                       (k = 5 || k = 9 && peep (peep syms (e 2) ()) 1 0 = 0) (((v & 0xffff) << 16) + lo16 l 6 (e 2))
                        (elem k '(7 9 11)) (sx v 16)
                        (k = 12) (sx v 32)
                        0))
@@ -192,7 +193,7 @@
    ; the field: w32 w16 w8 S+A, r32 r16 r8 S+A-P. the numbers collide across machines, so
    ; the machine picks the row first
    ld-rtab {62 (ld-cls '((1 8 abs) (10 4 u32) (11 4 s32) (12 2 u16) (14 1 u8) (2 4 pc32) (4 4 pc32) (24 8 pc)
-                         (18 8 tpoff) (23 4 tpoff32) (22 4 gottpoff) (9 4 gotpcrel) (41 4 gotpcrelx) (42 4 gotpcrelx)))
+                         (18 8 tpoff) (23 4 tpoff32) (22 4 gottpoff) (17 8 dtpoff) (21 4 dtpw) (9 4 gotpcrel) (41 4 gotpcrelx) (42 4 gotpcrelx)))
             183 (ld-cls '((257 8 abs) (258 4 abs32) (260 8 pc) (261 4 pc32) (273 4 ld19) (274 4 adr21)
                           (275 4 adrp21) (277 4 addlo12) (278 4 addlo12) (279 4 b14) (280 4 b19) (282 4 b26)
                           (283 4 b26) (284 4 lo12s2) (285 4 lo12s4) (286 4 lo12s8) (299 4 lo12s16)
@@ -201,29 +202,43 @@
             ; call_plt spans the auipc pair
             ; ..gas's auipc pair, its lo naming the auipc's label; branches; and a - b's ADD then SUB
             243 (ld-cls '((1 4 abs32) (2 8 abs) (57 4 pc32) (17 4 j21) (19 8 pcrel) (26 4 hi20) (27 4 lo12i) (28 4 lo12s)
-                          (16 4 b13) (44 2 cb) (45 2 cj) (23 4 phi20) (24 4 plo12i) (25 4 plo12s)
+                          (16 4 b13) (44 2 cb) (45 2 cj) (20 4 phi20) (23 4 phi20) (24 4 plo12i) (25 4 plo12s)
                           (33 1 add) (34 2 add) (35 4 add) (36 8 add) (37 1 sub) (38 2 sub) (39 4 sub) (40 8 sub)
-                          (46 2 clui) (47 4 gpi) (48 4 gps)))
+                          ; an unwind table's: S+A laid whole, then less the SUB's
+                          (53 1 set6) (52 1 sub6) (54 1 set) (55 2 set) (56 4 set)
+                          ; dwarf's a - b in a uleb128, as wide as the field already is
+                          (60 1 setu) (61 1 subu)
+                          (46 2 clui) (47 4 gpi) (48 4 gps)
+                          (29 4 tphi20) (30 4 tplo12i) (31 4 tplo12s) (32 0 tpadd)))
             ; slot0 is the pc-relative field of whatever its opcode says: j, call0, l32r, a branch
             94 (ld-cls '((1 4 abs32) (20 3 slot0)))
             ; big-endian: the word's own kind, not abs32's little-endian one
             ; ..and ld-mgot's: gp16 gp32, _gp_disp's hi and lo, a local GOT16's lui
             8 (ld-cls '((2 4 mabs32) (4 4 mj26) (5 4 mhi16) (6 4 mlo16) (10 4 mb16)
-                        (256 4 mlo16) (257 4 mabs32) (258 4 mhi16) (259 4 mlo16) (260 4 mgotlui)))
+                        (256 4 mlo16) (257 4 mabs32) (258 4 mhi16) (259 4 mlo16) (260 4 mgotlui) (49 4 tpmhi) (50 4 tpmlo)))
             ; the thumb bit rides in S (st_value's bit 0) and every branch field drops bit 0, so
             ; ((S+A)|T) falls out of S+A; one image may mix cores, so the widest arm32 backend
-            40 (ld-cls '((2 4 w32) (3 4 r32) (42 4 p31) (28 4 acall) (29 4 a24) (10 4 bl) (30 4 b) (47 4 movw16) (48 4 movt16) (49 4 movw16p) (50 4 movt16p) (51 4 bcc) (96 4 gotprel)))
+            40 (ld-cls '((2 4 w32) (3 4 r32) (42 4 p31) (28 4 acall) (29 4 a24) (10 4 bl) (30 4 b) (47 4 movw16) (48 4 movt16) (49 4 movw16p) (50 4 movt16p) (51 4 bcc) (96 4 gotprel) (108 4 tpw) (106 4 dtpw)
+                         ; ..and ld-tlsle's: a pooled offset less its own place
+                         (1104 4 tpwp) (1105 4 tpwp)))
             ; every avr field but 32's is avr.l's to write
             83 (ld-cls '((1 4 abs32) (2 2 av7) (3 2 av13) (4 2 av16) (5 2 av16pm) (6 2 avlo8) (7 2 avhi8)
                          (9 2 avlo8neg) (10 2 avhi8neg) (12 2 avlo8pm) (13 2 avhi8pm) (18 4 avcall)
                          (24 2 avlo8gs) (25 2 avhi8gs) (26 1 av8)))
             ; gotoff S+A-GOT and gotpc GOT+A-P, laid by ld.l alone
-            3 (ld-cls '((1 4 w32) (2 4 r32) (4 4 r32) (9 4 gotoff) (10 4 gotpc) (20 2 w16) (21 2 r16) (22 1 w8) (23 1 r8)))}
+            3 (ld-cls '((1 4 w32) (2 4 r32) (4 4 r32) (9 4 gotoff) (10 4 gotpc) (20 2 w16) (21 2 r16) (22 1 w8) (23 1 r8) (17 4 tpw)))}
    ; a64's thread-pointer kinds -> (how shift): an add's imm12 (hi or lo, the lo checked or
    ; not), a load's scaled imm12, or initial-exec's adrp and ldr from the got
    ld-a64tp {'tphi12 '(hi 12) 'tplo12 '(lo 0) 'tplo12nc '(nc 0) 'tpst0 '(nc 0) 'tpst1 '(nc 1)
              'tpst2 '(nc 2) 'tpst3 '(nc 3) 'tpst4 '(nc 4) 'gottprel21 '(movz 16) 'gottprel12 '(movk 0)}
-   ld-tpkinds ('(tpoff tpoff32 gottpoff) + keys ld-a64tp)
+   ; riscv's and mips's halves of S + A - tp -> the field each fills
+   ld-tpfld {'tphi20 'hi20 'tplo12i 'lo12i 'tplo12s 'lo12s 'tpmhi 'mhi16 'tpmlo 'mlo16}
+   ld-tpkinds ('(tpoff tpoff32 gottpoff tpadd tpw tpwp) + keys ld-a64tp + keys ld-tpfld)
+   ; a thread-local takes the thread-pointer kinds alone, and only where the link lays a template
+   (ld-tlsok k tp sy glo)
+    (? (elem k ld-tpkinds) (charm? tp ? 0 (scare 'link-tls <sy))
+       (elem k '(dtpoff dtpw)) (two? (glo " tl0") ? 0 (scare 'link-tls <sy))
+       (sy 2 = 6 || sy 3 = 0 && elem 'tls (glo <sy)) (scare 'link-tls-plain <sy))
    ; machine, kind -> its row, or a scare
    (ld-rk mach kind) (: t (ld-rtab mach) r (? (t = ()) () (t kind))
                         (two? r ? r (scare 'link-reloc kind)))
@@ -242,6 +257,13 @@
           (elem k '(add sub)) (: w <r m (2 ** (8 * w)) o (foldl (\ a i (a + (bs i << 8 * i))) 0 ^w)
                                  v (((k == 'add ? (o + sa) (o - sa)) % m + m) % m)
                                  (map (i \ v >> 8 * i & 255) ^w))
+          (k == 'set) (: v (ld-u64 sa) (map (i \ v >> 8 * i & 255) ^<r))
+          ; ..and in a byte's low six bits, its top two the opcode's
+          (elem k '(set6 sub6)) (: b (bs 0) [(b & 192 | ((k == 'set6 ? sa (b - sa)) & 63))])
+          ; the SET keeps the field; the SUB comes with a - b whole, laid at the field's width
+          (k == 'setu) bs
+          (k == 'subu) (: v (s64 (ld-u64 sa)) n #bs
+                          (0 <= v && v < 2 ** (7 * n) ? (map (i \ v >> 7 * i & 127 | (i < n - 1 ? 128 0)) ^n)))
           ; riscv relaxation's: a c.lui's six bits of S+A's high part, and a lo12 based on x0,
           ; S+A within an imm12 (this link lays no gp)
           (k == 'clui) (: v (s64 (ld-u64 (sa + 2048)) >> 12) w (bs 0 | (bs 1 << 8))
@@ -260,19 +282,23 @@
           (k == 'p31) (: v (s64 (ld-u64 (sa - p)))
                          (-1073741824 <= v && v < 1073741824 ? (le32 ((bs 3 & 128) << 24 | v & 2147483647))))
           (refix-with be k bs sa p <r)))
+   ; a uleb128's bytes
+   (ld-ulen s o) (s o < 128 ? 1 (1 + ld-ulen s (o + 1)))
    ; a REL field: S+A whole, or less P, or the backend's
-   (ld386 s off sv kind site)
+   (ld386 s off sv kind site tp)
     (: r (ld-rk 3 kind) w <r k (r 1)
        _ (elem k '(gotoff gotpc) ? (scare 'link-got kind))   ; this link lays no got
        sa (sv + rdle s off w)
-       v (elem k '(w32 w16 w8) ? sa (sa - site))
+       v (? (elem k '(w32 w16 w8)) sa (k == 'tpw) (sa - tp) (sa - site))
        (w @ 4 (le32 (ld-u32 v)) 2 (le16 (ld-u32 v)) [(ld-u32 v & 255)]))
    (ld-hex v) ("0x" + radix v 16)
    ; a field past its reach refuses, naming the symbol, the site and the target
-   (ldarm be s off sv kind site nm)
+   (ldarm be s off sv kind site nm tp)
     (: r (ld-rk 40 kind) k (r 1) sa (sv + rle32 s off)
        (? (k == 'w32) (le32 (ld-u32 sa))
           (k == 'r32) (le32 (ld-u32 (sa - site)))
+          (k == 'tpw) (le32 (ld-u32 (sa - tp)))
+          (k == 'tpwp) (le32 (ld-u32 (sa - tp - site)))
           (refix-with be k (map (i \ s (off + i)) ^4) sv site 4 @ f
              (two? f ? f (scare 'link-range [nm (ld-hex site) (ld-hex sv)])))))
 
@@ -651,7 +677,7 @@
    ; relocation that would read one refuses by its kind
    ldsynth '("__start_love_nifs" "__stop_love_nifs" "__start_love_rela" "__stop_love_rela"
              "__data_start__" "__data_end__" "__data_load__"
-             "__bss_start__" "__bss_end__" "__load_size__" "_GLOBAL_OFFSET_TABLE_"
+             "__bss_start__" "__bss_end__" "__load_size__" "_GLOBAL_OFFSET_TABLE_" "_TLS_MODULE_BASE_"
              "__init_array_start" "__init_array_end" "__fini_array_start" "__fini_array_end"
              "__preinit_array_start" "__preinit_array_end" "_gp" "_gp_disp" "__gnu_local_gp")
    (dusyms id bs mach)                     ; (id bytes) -> (defs strong-undefs tls? strong-defs ctor?), global noms
@@ -728,7 +754,7 @@
    (ldledger srcs mach)
     (: duos (map (p \ (dusyms <p <>p mach)) srcs)
        dt {}
-       (map (nm \ pin dt nm 1) ldsynth,
+       (map (nm \ pin dt nm 1) (ldtga . ldsynth),          ; ld-tlsle leaves no call of it
         map (du \ map (nm \ pin dt nm 1) <du) duos,
         [dt (foldl (\ a du (foldl (\ a2 nm (dt nm || elem nm a2
                                             || ld-bracket? nm ? a2 (nm . a2)))
@@ -981,8 +1007,8 @@
        (go pos es acc)
         (atom? es ? (rev (snip s pos (off0 + sz) . acc))
            (: e <es ro <e kind (e 1) ad (e 3)
-              ; riscv's SUB rides the ADD just laid at its offset, reading the field it wrote
-              sub? (rv && 37 <= kind && kind <= 40 && pos - off0 = ro + <(ld-rk 243 kind) && two? acc && two? <acc)
+              ; riscv's SUB rides the ADD or SET just laid at its offset, reading the field it wrote
+              sub? (rv && (37 <= kind && kind <= 40 || elem kind '(52 61)) && pos - off0 = ro + (kind = 61 ? (ld-ulen s (off0 + ro)) <(ld-rk 243 kind)) && two? acc && two? <acc)
               _ (sub? || pos - off0 <= ro ? 0 (scare 'link-unsorted (peep ob 'id 0)))
               sy (peep (peep ob 'syms 0) (e 2) ())
               ; a -shared import's dynsym index, () for anything this link defines
@@ -1008,13 +1034,15 @@
               ; is always 4 bytes, an i386 one by kind.
               (? (arm? == 'i386)
                  (: w <(ld-rk 3 kind)
+                    _ (ld-tlsok (ld-rk 3 kind 1) tp sy glo)
                     (ro + w <= sz ? 0 (scare 'link-oob (peep ob 'id 0)),
                      relbox ? (scare 'link-i386-pie <sy),
                      go (off0 + ro + w) >es
-                        (ld386 s (off0 + ro) sv kind (base + ro)
+                        (ld386 s (off0 + ro) sv kind (base + ro) tp
                          . (snip s pos (off0 + ro) . acc))))
                  arm?
                  (ro + 4 <= sz ? 0 (scare 'link-oob (peep ob 'id 0)),
+                  ld-tlsok (ld-rk 40 kind 1) tp sy glo,
                   ; a relocatable image: each abs32 site for the loader to slide. a shared object
                   ; says (site import ()), the field holding the addend; a weak undefined stays zero
                   relbox && dyn != 1 && kind = 2 ? (pin relbox 0 ((base + ro) . relbox 0)),
@@ -1031,7 +1059,8 @@
                      (go (off0 + ro + 4) >es
                         ; a debug word naming what --gc-sections dropped: the tombstone, every bit
                         (((gone && string? <se && kind = 2) ? (le32 4294967295)
-                            (ldarm be s (off0 + ro) (charm? ix && kind = 2 ? 0 sv) kind (base + ro) <sy))
+                            (ldarm be s (off0 + ro) (? (charm? ix && kind = 2) 0 (kind = 1105) <(glo " tl0") sv)
+                                   (kind = 106 ? 108 kind) (base + ro) <sy (kind = 106 ? <(glo " tl0") tp)))
                          . (snip s pos (off0 + ro) . acc)))))
                  (: ; ld-mgot's mips kinds: S + A less _gp, or less the site (_gp_disp's lo four back)
                     mk (? (peep ob 'mach 0 != 8 || kind < 256) 0
@@ -1041,14 +1070,10 @@
                           0)
                     sa (ld-u64 (sv + ad - mk))
                     _ (kind = 256 && mk != 0 && !(-32768 <= s64 sa <= 32767) ? (scare 'link-mips-gp16 <sy))
-                    row (ld-rk (peep ob 'mach 0) kind) w <row k (row 1)
+                    row (ld-rk (peep ob 'mach 0) kind) k (row 1) w (elem k '(setu subu) ? (ld-ulen s (off0 + ro)) <row)
                     abs64? (k == 'abs)
                     abs32? (elem k '(abs32 u32 s32 u16 u8))
-                    ; the thread-pointer kinds: S + A from tp
-                    _ (elem k ld-tpkinds && !(charm? tp) ? (scare 'link-tls <sy))
-                    ; ..and a thread-local takes no other: a plain read of one is its template's
-                    _ ((nelem k ld-tpkinds) && (sy 2 = 6 || sy 3 = 0 && elem 'tls (glo <sy)) ?
-                       (scare 'link-tls-plain <sy))
+                    _ (ld-tlsok k tp sy glo)
                     ; GOTTPOFF's mov or add from the got, relaxed as ld does to the same op on an
                     ; immediate: the three bytes ahead of the field rewritten
                     gx (? (k == 'gottpoff)
@@ -1074,28 +1099,56 @@
                     gp (elem k '(gotpcrel gotpcrelx))
                     gv (? gp (: v (s64 (ld-u64 ((charm? gs ? (gs + ad) sa) - (base + ro))))
                                 (fits32 v ? v (scare 'link-range <sy))))
-                    px (? (gp && !(charm? gs))
+                    wu (sy 1 = 2 && sy 3 = 0 && atom? (glo <sy))
+                    ; x64's address of a weak undefined under a load bias: the lea or the got mov a
+                    ; mov of the constant. a got slot held to zero, `cmpq $0`: a compare that answers as
+                    ; the slot would, rsp with itself for a null, with 0 for an address. -> (bytes field)
+                    wx (? (peep ob 'mach 0 = 62 && !(charm? gs) && pos <= off0 + ro - 2 && elem k '(pc32 gotpcrel gotpcrelx))
+                          (: o (off0 + ro) op (s (o - 2)) md (s (o - 1)) x3 (pos <= o - 3) rx (x3 ? (s (o - 3)) 0)
+                             im [199 (192 | ((md >> 3) & 7))] rw (72 | ((rx >> 2) & 1))
+                             (? (k == 'gotpcrel)
+                                 (? (x3 && ad = -5 && rx = 72 && op = 131 && md = 61 && ro + 5 <= sz && s (o + 4) = 0)
+                                    (wu || !relbox && sv = 0 ? [[72 57 228] [15 31 68 0]] [[72 131 252] [0 15 31 64]]))
+                                (!relbox || !wu || (md & 199) != 5) ()
+                                (kind = 41) (? (op = 139) [im (le32 0)])
+                                (x3 && elem rx '(72 76) && op = (k == 'pc32 ? 141 139) && (k == 'pc32 || ad = -4))
+                                 [(rw . im) (le32 (ld-u32 (ad + 4)))])))
+                    px (? (gp && !(charm? gs) && !(two? wx))
                           (: o (off0 + ro) op (s (o - 2)) md (s (o - 1)) ok (k == 'gotpcrelx && pos <= o - 2)
                              (? (ok && op = 139) [141 md]
                                 (ok && op = 255 && md = 21) [103 232]
                                 (ok && op = 255 && md = 37) [233 (byte (ld-u32 (gv + 1)))]
                                 (scare 'link-got <sy))))
-                    gk (two? dx || two? da || charm? gs && (gp || k == 'adrp21 && ad = 0))
+                    ; riscv's got auipc: of an import the slot's; else the symbol's own, its load by the
+                    ; label an addi, and a weak undefined's a lui of zero, which no load bias moves
+                    rg (rv && kind = 20)
+                    _ (rg && ad != 0 ? (scare 'link-got <sy))
+                    _ (rg && !(charm? gs) ? (pin his ['got (base + ro)] <sy))
+                    lz (d \ le32 (ld-u32 (rle32 s (off0 + ro) & 3968 | 55 | ((d + 2048) & -4096))))
+                    ; ..under a load bias a plain auipc's too, its lo the addend's, and a call pair's
+                    ru (? !wu () rg (lz 0) !(rv && relbox) () (kind = 23) (lz ad)
+                          (kind = 19) (lz ad + le32 (ld-u32 (rle32 s (off0 + ro + 4) & 1048575 | ((ad & 4095) << 20)))))
+                    rl (? (rv && (kind = 24 || kind = 25) && string? (peep his ['got sv] ()))
+                          (: wd (rle32 s (off0 + ro))
+                             (kind = 24 && elem (wd & 28799) '(8195 12291) ? (le32 (wd & 4294938496 | 19)) (scare 'link-got (his ['got sv])))))
+                    gk (two? dx || two? da || charm? gs && (gp || rg || k == 'adrp21 && ad = 0))
                     ; the tombstone: every bit of the field, but -2 where -1 selects a base
                     tv ((w = 8 ? (ld-u64 -1) 4294967295) - (elem <se [".debug_ranges" ".debug_loc"] ? 1 0))
                     ; a pcrel lo reads its auipc's value: the target that lays it there
-                    sg (? (gone && string? <se) tv gk (ld-u64 (gs + ad))
+                    tg (? (gone && string? <se) tv gk (ld-u64 (gs + ad))
                           (rv && (kind = 24 || kind = 25))
                            (peep his sv () @ h (charm? h ? (h + base + ro - 4) (scare 'link-pcrel-lo <sy)))
                           sa)
-                    _ (rv && kind = 23 ? (pin his (base + ro) (s64 (ld-u64 (sa - (base + ro))))) 0)
+                    ; a uleb128's SUB takes the SET's S+A, kept by its place
+                    sg (k == 'subu ? (peep his (base + ro) () @ h (charm? h ? (h - tg) (scare 'link-unsorted (peep ob 'id 0)))) tg)
+                    _ (k == 'setu ? (pin his (base + ro) tg) 0)
+                    _ (rv && (kind = 23 || rg) ? (pin his (base + ro) (two? ru ? ad (s64 (ld-u64 (tg - (base + ro)))))) 0)
                     ; -pie: record each abs64 site for the startup relocator to add the base.
                     ; -shared: record (site import value) for the loader, an import's addend or
                     ; the link-time value; a weak undefined stays zero.
-                    wu (sy 1 = 2 && sy 3 = 0 && atom? (glo <sy))
                     _ (? (relbox && abs64? && dyn = 1)
                           (wu ? 0 (pin relbox 0 ([(base + ro) ix (ix ? ad sa)] . relbox 0)))
-                         (relbox && abs64?) (pin relbox 0 (base + ro . relbox 0))
+                         (relbox && abs64?) (wu ? 0 (pin relbox 0 (base + ro . relbox 0)))
                          (charm? ix && !gk && nelem kind (relbox 'br)) (scare 'link-import-addr <sy)
                          ; ..riscv's pair kind is a call where a jalr ends it, or a tail's addi then a jump
                          ; through it (jalr, c.jr, c.jalr); else an address
@@ -1108,7 +1161,15 @@
                     _ (ro + w <= sz ? 0 (scare 'link-oob (peep ob 'id 0)))
                     bs (? (two? ax) ax
                           (two? da) da
+                          (two? ru) ru
+                          (two? wx) (wx 1)
                           (k == 'tpoff) (le64 (ld-u64 (sa - tp)))
+                          (k == 'dtpoff) (le64 (ld-u64 (sa - <(glo " tl0"))))
+                          (k == 'dtpw) (le32 (ld-u32 (sa - <(glo " tl0"))))
+                          (k == 'tpadd) ()          ; the add's, for relaxation: no field
+                          (ld-tpfld k) (: v (s64 (ld-u64 (sa - tp)))
+                                          (ld-fix be [w (ld-tpfld k)] (map (i \ s (off0 + ro + i)) ^4) v 0 @ r
+                                             (two? r ? r (scare 'link-range <sy))))
                           (two? px && <px = 233) (snip (le32 (ld-u32 (gv + 1))) 1 4 + [144])
                           gp (le32 (ld-u32 gv))
                           ; GOTTPOFF's addend is the -4 of its rip-relative field, gone with the got
@@ -1116,9 +1177,9 @@
                            (: v (s64 (ld-u64 ((k == 'gottpoff ? sv sa) - tp)))
                               (fits32 v ? 0 (scare 'link-range <sy),
                                le32 (ld-u32 v)))
-                          (: r (ld-fix be row (sub? ? <acc (map (i \ s (off0 + ro + i)) ^w)) sg (base + ro))
+                          (: r (ld-fix be row (? sub? <acc (two? rl) rl (map (i \ s (off0 + ro + i)) ^w)) sg (base + ro))
                              (two? r ? r (scare 'link-range [<sy (ld-hex (base + ro)) (ld-hex sg)]))))
-                    g3 (? (two? gx) gx (two? dx) dx px)
+                    g3 (? (two? gx) gx (two? dx) dx (two? wx) <wx px)
                     (? sub? (go pos >es (bs . >acc))
                        (go (off0 + ro + w) >es
                            (? (two? g3) (bs . g3 . snip s pos (off0 + ro - #g3) . acc)
@@ -1177,12 +1238,16 @@
                                          ord))
         <str (1 + tally locs)])
 
-   ; the abs64 relocations across the set: the -pie table's entry count
+   ; the abs64 relocations across the set: the -pie table's entry count. a weak undefined's
+   ; word stays zero wherever the image lands, so it has no entry
    (ld-nabs objs)
-    (foldl (\ a ob (: t (peep ld-rtab (peep ob 'mach 0) {})
-                      (foldl (\ a2 tr (foldl (\ a3 e (peep t (e 1) () @ r (two? r && (r 1 == 'abs || r 1 == 'w32) ? (a3 + 1) a3))) a2 >tr))
-                             a (ob 'relas))))
-       0 objs)
+    (: defs {}
+       _ (each objs (ob \ each ^(peep ob 'nsym 0) (i \ peep (ob 'syms) i () @ sy (two? sy && 0 < sy 3 && elem (sy 1) '(1 2) && pin defs <sy 1))))
+       (null? ob e) (peep (ob 'syms) (e 2) () @ sy (two? sy && sy 1 = 2 && sy 3 = 0 && !(defs <sy)))
+       (foldl (\ a ob (: t (peep ld-rtab (peep ob 'mach 0) {})
+                         (foldl (\ a2 tr (foldl (\ a3 e (peep t (e 1) () @ r (two? r && (r 1 == 'abs || r 1 == 'w32) && !(null? ob e) ? (a3 + 1) a3))) a2 >tr))
+                                a (ob 'relas))))
+          0 objs))
 
    ; -- .comment, the producer record: NUL-separated strings, the inputs' deduped ahead of
    ; `prod`. a blob need not end in NUL, so the split is bounded.
@@ -1707,18 +1772,128 @@
                     () ("_gp" . "__gnu_local_gp" . map (m \ "__got." + m) gn) gn ())
        (need ? (map fix objs + [(ld-read "<got>" (elf-flat (got 0)) mach)]) objs))
 
+   ; --- thread-locals reached through the loader: general and local dynamic, descriptors ---
+   ldtga "__tls_get_addr"
+   (ld-word src o) (rle32 src o)
+   ; src with each (offset bytes) of eds, ascending, laid over it
+   (ld-over src eds)
+    (: (go at es acc) (? (atom? es) (acc + snip src at #src)
+                         (<es @ [o bs] (go (o + #bs) >es (acc + snip src at o + string bs))))
+       (go 0 eds ""))
+   (ld-hasrel? ob ks) (any (p \ any (e \ elem (e 1) ks) >p) (ob 'relas))
+   ; objects a program takes: each such reach made the direct one, as ld relaxes it, since the
+   ; template's place is the link's to know. x64's 16 bytes become the thread pointer and a lea;
+   ; a64's descriptor call the movz and movk ldpatch lays for an initial-exec pair; riscv's
+   ; auipc pair a lui pair, and its call an add of tp; arm's pooled word an offset, its call one
+   ; to a stub that adds the thread pointer. an object with none passes untouched
+   (ld-tlsle objs mach)
+    (: ks (peep {62 '(19 20 34 35) 183 '(562 563 564 569) 243 '(21 22) 40 '(104 105)} mach ())
+       use? (two? ks && any (ob \ ld-hasrel? ob ks) objs)
+       (!use? ? objs
+          (map (ob \ (ld-hasrel? ob ks ? (ld-tlsle1 ob mach) ob)) objs
+           ; mrc p15,0,r1,c13,c0,3; add r0,r1; bx lr
+           + (mach = 40 ? [{'id "<tls>" 'src (string [29 238 112 31 8 68 112 71]) 'mach 40 'shnum 2
+                            'sec {0 ["" 0 0 0 0 0 0 0 0] 1 [".text" 1 6 0 8 4 0 0 0]}
+                            'secs {1 ['text 0 8 4 'text]} 'lanes {'text [1]} 'drops {} 'dsecs {} 'dbase {} 'drelas ()
+                            'syms {0 ["" 0 0 0 0 0 0] 1 ["__love_tlsaddr" 1 2 1 1 8 0]} 'nsym 2 'relas () 'named () 'base {}}]))))
+   (ld-tlsle1 ob mach)
+    (: src (ob 'src) syms (ob 'syms) secs (ob 'secs) n (ob 'nsym)
+       eds {0 ()}
+       (over o bs) (pin eds 0 ([o bs] . eds 0))
+       (at? o bs) (0 <= o && o + #bs <= #src && all (i \ src (o + i) = bs i) ^#bs)
+       (tga? e) (<(syms (e 2)) = ldtga)
+       (no e) (scare 'link-tls-reach <(syms (e 2)))
+       le16b [100 72 139 4 37 0 0 0 0 72 141 128 0 0 0 0]
+       ; riscv: each auipc of a pair, by its section and offset, what its lo names
+       his {}
+       _ (mach = 243 && each (ob 'relas) (p \ each >p (e \ elem (e 1) '(21 22) && pin his [<p <e] [(e 2) (e 3) (e 1)])))
+       (go f si es acc)
+        (? (atom? es) (rev acc)
+           (: e <es r >es o (e 0) k (e 1) x (e 2) ad (e 3) a (f + o) nx (two? r ? <r [-1 0 0 0])
+              (keep _) (go f si r (e . acc))
+              (? (mach = 62)
+                 (? (k = 19) ((at? (a - 4) [102 72 141 61] && nx 0 = o + 8 && tga? nx) ?
+                               (over (a - 4) le16b, go f si >r ([(o + 8) 23 x (ad + 4)] . acc)) (no e))
+                    (k = 20) ((at? (a - 3) [72 141 61] && (nx 0 = o + 5 || nx 0 = o + 6) && tga? nx) ?
+                               (over (a - 3) ((nx 0 = o + 6 ? [102]) + '(102 102 102 100 72 139 4 37 0 0 0 0)), go f si >r acc) (no e))
+                    (k = 21) (go f si r ([o 23 x ad] . acc))
+                    (k = 34) (at? (a - 3) [72 141 5] ? (over (a - 3) [72 199 192],
+                                 ; the module's own base is the thread pointer's place: a dtpoff off it is a tpoff
+                                 go f si r (<(syms x) = "_TLS_MODULE_BASE_" ? acc ([o 23 x (ad + 4)] . acc))) (no e))
+                    (k = 35) (over a [102 144], go f si r acc)
+                    (keep 0))
+                 (mach = 183)
+                 (: w (ld-word src a)
+                    (? (k = 562) (go f si r ([o 541 x ad] . acc))
+                       (k = 563) (over a (le32 ((w & 4294967264) | ((w >> 5) & 31))), go f si r ([o 542 x ad] . acc))
+                       (k = 564 || k = 569) (over a (le32 0xd503201f), go f si r acc)
+                       (keep 0)))
+                 (mach = 243)
+                 (? (k = 21 || k = 22) (over a (le32 ((ld-word src a & 4294967168) | 55)), go f si r ([o 29 x ad] . acc))
+                    (k = 24 && two? (peep his [(syms x 3) (syms x 4)] ()))
+                     (: h (his [(syms x 3) (syms x 4)]) w (ld-word src a)
+                        ; the got's ld becomes an addi
+                        (h 2 = 21 ? (over a (le32 ((w & 4294938496) | 19))) 0,
+                         go f si r ([o 30 (h 0) (h 1)] . acc)))
+                    (elem k '(17 18 19) && tga? e) (over a (le32 0x450533 + (k = 17 ? () (le32 19))), go f si r acc)
+                    (keep 0))
+                 ; arm
+                 (? (k = 104 || k = 105) (go f si r ([o (1000 + k) x ad] . acc))
+                    (tga? e) (go f si r ([o k n ad] . acc))
+                    (keep 0)))))
+       rl (map (p \ (<p . (two? (secs <p) ? (go (secs <p 1) <p >p ()) >p))) (ob 'relas))
+       (pin ob 'relas rl, pin ob 'src (ld-over src (sort (eds 0))),
+        (mach = 40 ? (pin ob 'syms (spread (map syms ^n + [["__love_tlsaddr" 1 2 0 0 0 0]])), pin ob 'nsym (n + 1)) 0),
+        ob))
+   ; objects a loader takes: each reach names a slot the loader fills, one a symbol. a kind -> the
+   ; slot and the plain relocation that reads it: gd a module and an offset, ld the module
+   ; alone, ie the offset from the thread pointer, desc a descriptor. -> (objects slots imports), a slot
+   ; [kind object symbol addend name]; an import is a thread-local no object here defines
+   ld-tlskinds {62 {19 '(gd 2) 20 '(ld 2) 34 '(desc 2) 22 '(ie 2)}
+                183 {562 '(desc 275) 563 '(desc 286) 564 '(desc 277) 541 '(ie 275) 542 '(ie 286)}
+                243 {22 '(gd 23) 21 '(ie 23)}
+                40 {104 '(gd 3) 105 '(ld 3) 107 '(ie 3)}}
+   ; ..the direct reaches, a program's own; what the loader's dynamic relocations are numbered:
+   ; module, offset, offset from the thread pointer, descriptor; and the offset's bias
+   ld-tlsdir {62 '(18 23) 183 '(549 550 551 553 555 557 559 571) 243 '(29 30 31) 40 '(108)}
+   ld-tlsdyn {62 '(16 17 18 36 0) 183 '(1028 1029 1030 1031 0) 243 '(7 9 11 12 2048) 40 '(17 18 19 13 0)}
+   (ld-tlsslots objs mach exe)
+    (: tk (peep ld-tlskinds mach {}) dir (peep ld-tlsdir mach ()) keyed {} st {'n 0 'l () 'imp ()} defs {} seen {}
+       _ (each objs (ob \ each >(^(ob 'nsym)) (i \ ob 'syms i @ sy (elem (sy 1) '(1 2) && 0 < sy 3 && pin defs <sy 1))))
+       (undef? sy) (0 < sy 1 && sy 3 = 0 && !(defs <sy) && <sy != "_TLS_MODULE_BASE_")
+       (slot ob oi x k ad)
+        (: sy (ob 'syms x) id (? (k == 'ld) 0 (0 < sy 1) <sy [oi x]) key [k id ad]
+           _ (!(k == 'ld) && undef? sy && !(seen <sy) && (pin seen <sy 1, pin st 'imp (<sy . st 'imp)))
+           (peep keyed key () @ j
+              (charm? j ? j (: j (st 'n) _ (pin keyed key j, pin st 'n (j + 1), pin st 'l ([k ob x ad (undef? sy ? <sy)] . st 'l)) j))))
+       (one oi ob)
+        (: syms (ob 'syms) n (ob 'nsym) mine {} add {'n n 'l ()}
+           (sidx j) (peep mine j () @ i (charm? i ? i
+                        (: i (add 'n) _ (pin mine j i, pin add 'n (i + 1), pin add 'l ([(" tls." + show j) 1 0 0 0 0 0] . add 'l)) i)))
+           (rel e) (? (peep tk (e 1) () @ t (two? t && t))
+                      (: t (tk (e 1)) x64 (mach = 62) a (? !(charm? (e 3)) 0 x64 (e 3 + 4) (e 3))
+                         [[(e 0) (t 1) (sidx (slot ob oi (e 2) <t (<t == 'ld ? 0 a))) (? !(charm? (e 3)) (e 3) x64 -4 0)]])
+                      (elem (e 1) '(35 569) && (mach = (e 1 = 35 ? 62 183))) ()
+                      (elem (e 1) dir && !exe) (scare 'link-tls-exec <(syms (e 2)))
+                      (elem (e 1) dir && undef? (syms (e 2))) (scare 'link-tls-import <(syms (e 2)))
+                      [e])
+           rl (map (p \ (<p . (two? (ob 'secs <p) ? (catmap rel >p) >p))) (ob 'relas))
+           (pin ob 'relas rl, pin ob 'syms (spread (map syms ^n + rev (add 'l))), pin ob 'nsym (add 'n), ob))
+       os (o-mapi one objs)
+       [os (rev (st 'l)) (rev (st 'imp))])
+
    (ldlink target pie org srcs prod readme sf gc)
     (: mach (hf target 'em)
        _ (0 < mach ? 0 (scare 'link-target target))
-       (prep os) (: os2 (gc ? (ld-gc os ["_start"]) os) (mach = 8 ? (ld-mgot os2 mach) os2))
+       (prep os) (: os2 (gc ? (ld-gc os ["_start"]) os) (mach = 8 ? (ld-mgot os2 mach) (ld-tlsle os2 mach)))
        raw (map (p \ ld-raw <p <>p) srcs)
        ; riscv objects laid for relaxation shorten against the lay, before the last one
        rx? (mach = 243 && any (q \ any (t \ any (e \ e 1 = 51) (q 'rela t)) (keys (q 'rela))) raw)
        objs0 (prep (map (q \ ld-form (q 'id) (rx? || mach != 243 ? q (ld-rvalign q)) mach) raw))
        rv (mach = 243)
-       ; a thread template (x64 and a64): .tdata then .tbss as file zeros, past the nifs, a pt_tls
+       ; a thread template: .tdata then .tbss as file zeros, past the nifs, a pt_tls
        tls? (ld-tls? objs0)
-       _ (tls? && !(elem mach '(62 183)) ? (scare 'link-tls target))
+       _ (tls? && !(elem mach '(62 183 243 3 40 8)) ? (scare 'link-tls target))
        ; em_386 and em_arm: ELF32 headers, symbols and REL fields; rv32, xtensa and mips the headers and symbols
        w32 (hf target 'w64 = 0)
        _ (w32 && pie ? (scare 'link-i386-pie target))
@@ -1741,10 +1916,11 @@
        objs (? rx? (ld-rvloop raw prep lay mach pie) (mach = 94) (ld-xtloop raw objs0 prep lay mach) objs0)
        sv (lay objs)
        end (sv "__end") n0 (sv "__n0") o0 (sv "__o0") d0 (sv "__d0") t1 (sv "__t1") o1 (sv "__o1")
-       ; the template, a symbol's offset its address less tp: x64's thread pointer is the
-       ; block's end on its alignment, a64's lies a 16-byte control block (aligned) before it
+       ; the template, a symbol's offset its address less tp: x64's and i386's thread pointer is the
+       ; block's end on its alignment, a64's and arm's lies a control block (two words, aligned)
+       ; before it, riscv's is its start and mips's 0x7000 past that
        tl0 (sv "__tl0") tl1 (sv "__tl1")
-       tp (tls? ? (mach = 183 ? (tl0 - ld-align tal 16) (tl0 + ld-align tal (tl1 - tl0))))
+       tp (tls? ? (mach @ 183 (tl0 - ld-align tal 16) 40 (tl0 - ld-align tal 8) 243 tl0 8 (tl0 + 28672) (tl0 + ld-align tal (tl1 - tl0))))
        r0 (sv "__r0")
        r1 (r0 + 8 * nrel)
        ; the file bytes end on 16, for .bss and .image; the slack is outside .love.rela, where
@@ -1757,6 +1933,7 @@
        iend (img? ? (sv "__ie") dend)
        relbox (pie ? {0 ()})    ; abs64 sites
        glo (ldsyms objs)
+       _ (tls? && pins glo " tl0" [tl0 0] "_TLS_MODULE_BASE_" [tl0 0 'tls])
        ; the entry: `_start` when defined, else the first object's text (mooncc's crt0)
        ent (: e (glo "_start")
               o1 <objs
@@ -1770,6 +1947,7 @@
        etd (ldemit cx 'tdata <en objs >en)
        tbz (<etd < tl1 ? [(ld-zeros (tl1 - <etd))])
        tail (tl1 < r0 ? [(ld-zeros (r0 - tl1))])
+       _ (pie && #(relbox 0) != nrel ? (scare 'link-pie-table [#(relbox 0) nrel]))
        rtab ((pie ? (catall (map le64 (rev (relbox 0))))) + ld-zeros (dend - r1))
        ei (img? ? (ldemit cx 'image iaddr objs ()) [iaddr])
        lanesx {'text 1 'rodata 2 'data 3 'nifs 4 'bss 6 'image 7}
@@ -1902,7 +2080,7 @@
                (: sy (peep (peep ob 'syms 0) i ())
                   ad (peep (peep ob 'base 0) (sy 3) 0 + sy 4)
                   (go (i + 1)
-                      (0 < sy 3 && elem (sy 1) '(1 2) && elem (sy 2) '(0 1 2) && !(seen <sy)
+                      (0 < sy 3 && elem (sy 1) '(1 2) && elem (sy 2) '(0 1 2 6) && !(seen <sy)
                        && (glo <sy @ r (two? r && <r = ad)) ?
                           (pin seen <sy 1, [<sy (sy 1) (sy 2) ad (sy 5)] . a) a))))
            (go 1 acc))
@@ -1961,53 +2139,82 @@
        phf (w32 ? elf32-phdr elf64-phdr)
        _ (two? dm ? 0 (scare 'link-shared-target target))
        objs0 (map (p \ ld-read <p <>p mach) srcs)
-       _ (ld-tls? objs0 ? (scare 'link-tls target))   ; a thread template is ldlink's alone
        _ (0 < foldl (\ a ob (a + ld-lanesz ob 'image)) 0 objs0 ? (scare 'link-shared-image soname))
-       imps (ld-imports objs0) ni #imps
+       exe (string? ip)
+       ; the thread-locals' slots, an object of their own in the data, and those imported
+       tsl (ld-tlsslots objs0 mach exe) slots (tsl 1) timps (tsl 2) nti #timps
+       tdy (ld-tlsdyn mach)
+       (slw s) (<s == 'ie ? 1 2)
+       (sldyn s) (<s == 'gd && string? (s 4) ? 2 1)           ; how many relocations it asks
+       slat (rev (foldl (\ a s ((<a + wz * slw s) . a)) [0] slots)) slz +(map (s \ wz * slw s) slots)
+       tls? (ld-tls? objs0) tal (ld-tlsalign objs0)
+       imps (filter (n \ !(elem n timps || starts? n " tls.")) (ld-imports objs0)) ni #imps
+       tgot {'id "<tls>" 'src "" 'secs {1 ['data 0 slz 16 'data]} 'lanes {'data [1]}
+             'drops {} 'syms {} 'nsym 0 'relas () 'named () 'base {}}
        plt {'id "<plt>" 'src "" 'secs {1 ['text 0 (16 * ni) 16 'text]} 'lanes {'text [1]}
             'drops {} 'syms {} 'nsym 0 'relas () 'named () 'base {}}
-       objs (objs0 + [plt])
+       objs (objs0 + [plt] + (two? slots ? [tgot]))
        pg (dm 5)
-       exe (string? ip)
-       nph (exe ? 7 6)                          ; phdr, interp, three loads, dynamic, gnu_stack
+       nph ((exe ? 7 6) + ?tls?)                          ; phdr, interp, three loads, dynamic, gnu_stack
        phz ((w32 ? 32 56) * nph) eh (w32 ? 52 64)
        ipo (eh + phz) ipz (exe ? (#ip + 1) 0)
        hdrsz (ld-align 16 (ipo + ipz))
        lay (ldlay objs 0 hdrsz pg 1)
-       end <lay n0 <>lay o0 <>>lay d0 <>>>lay t1 (lay 4) o1 (lay 5)
+       n0 <>lay o0 <>>lay d0 <>>>lay t1 (lay 4) o1 (lay 5)
+       ; the thread template past the nifs, .tbss as file zeros, as ldlink lays it
+       tl0 (tls? ? (ld-align tal <lay) <lay) tl2 (tls? ? (ldlay1 'tdata tl0 objs) tl0)
+       end (tls? ? (ldlay1 'tbss tl2 objs) tl0)
+       tp (exe && tls? ? (mach @ 183 (tl0 - ld-align tal 16) 40 (tl0 - ld-align tal 8) 243 tl0 (tl0 + ld-align tal (end - tl0))))
        sk ((o0 - t1) + (d0 - o1))
        glo (ldsyms objs)
+       _ (pins glo " tl0" [tl0 0] "_TLS_MODULE_BASE_" [tl0 0 'tls])
+       _ (each ^#slots (j \ pin glo (" tls." + show j) [(peep (tgot 'base) 1 0 + slat j) 0]))
        p0 (peep (plt 'base) 1 0)
        _ (each ^ni (k \ pin glo (imps k) [(p0 + 16 * k + ?w32) 0]))   ; a thumb function's address is odd
        exps (ld-exports objs0 glo) ne #exps
        ; dynsym: the null symbol, the imports, the exports
-       dstr (o-strtab ((soname . needed) + imps + map cap exps))
+       dstr (o-strtab ((soname . needed) + imps + timps + map cap exps))
        (soff k) (<>dstr k)
        nn #needed
-       nrel (ld-nabs objs)
+       nrel (ld-nabs objs + +(map sldyn slots))
        ; ..the constructor and destructor arrays, for the loader to run
        ia (ld-arrx (ld-extents objs) 1) fa (ld-arrx (ld-extents objs) 2)
        arrs ((two? ia ? [[25 <ia] [27 (<>ia - <ia)]] ()) + (two? fa ? [[26 <fa] [28 (<>fa - <fa)]] ()))
        ndy (nn + (exe ? 12 11) + #arrs)
        dy0 (ld-align 16 end)       got0 (dy0 + dynz * ndy)
        ra0 (got0 + wz * ni)        ds0 (ra0 + relz * (nrel + ni))
-       nsym (1 + ni + ne)          hs0 (ds0 + symz * nsym)
-       htab (ld-hash ("" . imps + map cap exps))
+       nsym (1 + ni + nti + ne)    hs0 (ds0 + symz * nsym)
+       htab (ld-hash ("" . imps + timps + map cap exps))
        st0 (hs0 + #htab)           dend (ld-align 16 (st0 + #<dstr))
        bend (ldlayn 'bss (ldlay1 'bss dend objs) objs)
        (fo a) (a - sk)
        _ (pin plt 'src (string (catall (map (k \ (dm 4) (p0 + 16 * k) (got0 + wz * k)) ^ni))))
        imp ({} @ t (each ^ni (k \ pin t (imps k) (1 + k)), t))
        relbox {0 () 'dyn 1 'imp imp 'br <dm 'got got0}
-       cx [glo n0 end dy0 dy0 relbox (mach = 243) (w32 ? (ld-rel32 mach)) (backends target) (ld-extents objs) ()]
+       cx [glo n0 <lay dy0 dy0 relbox (mach = 243) (w32 ? (ld-rel32 mach)) (backends target) (ld-extents objs) tp]
+       ; a slot's symbol: its offset in the template and the addend, or its place in dynsym
+       timp ({} @ t (each ^nti (k \ pin t (timps k) (1 + ni + k)), t))
+       (sloff s) (<s == 'ld || string? (s 4) ? 0
+                    (: sy (s 1 'syms (s 2)) ((0 < sy 1 ? <(glo <sy) (peep (s 1 'base) (sy 3) 0 + sy 4)) + s 3 - tl0)))
+       (slsym s) (string? (s 4) ? (timp (s 4)) 0)
+       ; ..what the slot holds in the file: an offset the link knows, and arm's addends
+       (slfile s) (<s @ 'gd [0 (string? (s 4) ? 0 (sloff s - tdy 4))] 'ld [0 0] 'ie [(w32 ? (sloff s) 0)] [0 0])
+       _ (pin tgot 'src (string (catall (map (v \ lew (w32 ? (ld-u32 v) (ld-u64 v))) (catmap slfile slots)))))
        et (ldemitn cx 'text objs (ldemit cx 'text hdrsz objs ()))
        eo (ldemitn cx 'rodata objs (ldemit cx 'rodata o0 objs >et))
        ed (ldemitn cx 'data objs (ldemit cx 'data d0 objs >eo))
-       en (ldemit cx 'nifs <ed objs >ed)
+       en0 (ldemit cx 'nifs <ed objs >ed) ne0 <en0
+       en1 (tls? ? (ldemit cx 'tdata ne0 objs >en0) en0)
+       en (<en1 < end && tls? ? (end . >en1 + [(ld-zeros (end - <en1))]) en1)
        (rela off ty sy ad) (w32 ? (catall [(le32 off) (le32 (sy * 256 + ty))])
                                   (catall [(le64 off) (le32 ty) (le32 sy) (le64 (ld-u64 ad))]))
        rels (map (r \ (r 1 @ k (charm? k ? (rela <r (dm 2) k (r 2)) (rela <r (dm 1) 0 (r 2)))))
                  (rev (relbox 0))
+             + catall (o-mapi (\ j s (: a (peep (tgot 'base) 1 0 + slat j) y (slsym s) v (string? (s 4) ? (s 3) (sloff s))
+                                       (<s @ 'gd ([(rela a <tdy y 0)] + (0 < y ? [(rela (a + wz) (tdy 1) y v)]))
+                                             'ld [(rela a <tdy 0 0)]
+                                             'ie [(rela a (tdy 2) y v)]
+                                             [(rela a (tdy 3) y v)]))) slots)
              + map (k \ rela (got0 + wz * k) (dm 3) (1 + k) 0) ^ni)
        nr #rels
        dyn (catall (map (d \ catall [(lew <d) (lew <>d)])
@@ -2015,12 +2222,14 @@
                          ; ..an exe's debug slot and pie flag, else the soname
                          + (exe ? [[21 0]] [[14 (soff 0)]])
                          + [[4 hs0] [5 st0] [6 ds0] [10 #<dstr] [11 symz]
-                            [(w32 ? 17 7) ra0] [(w32 ? 18 8) (relz * nr)] [(w32 ? 19 9) relz] [30 8]]
+                            [(w32 ? 17 7) ra0] [(w32 ? 18 8) (relz * nr)] [(w32 ? 19 9) relz] [30 (!exe && any (s \ <s == 'ie) slots ? 24 8)]]   ; bind now; static tls
                          + arrs + (exe ? [[0x6ffffffb 0x8000000]] ()) + [[0 0]])))
        dsym (catall ([(ld-zeros symz)]
                      + map (k \ symf (soff (1 + nn + k)) 1 2 0 0 0) ^ni
-                     + o-mapi (\ k e (symf (soff (1 + nn + ni + k)) (e 1) (e 2)
-                                              (? (e 3 < t1) 1 (e 3 < o1) 2 (e 3 < dend) 3 11) (e 3) (e 4)))
+                     + map (k \ symf (soff (1 + nn + ni + k)) 1 6 0 0 0) ^nti
+                     + o-mapi (\ k e (symf (soff (1 + nn + ni + nti + k)) (e 1) (e 2)
+                                              (? (e 2 = 6) 16 (e 3 < t1) 1 (e 3 < o1) 2 (e 3 < dend) 3 11)
+                                              (e 2 = 6 ? (e 3 - tl0) (e 3)) (e 4)))
                               exps))
        dbytes (catall [dyn (ld-zeros (wz * ni)) (catall rels) (ld-zeros (relz * (nrel + ni - nr)))
                        dsym htab <dstr (ld-zeros (dend - (st0 + #<dstr)))])
@@ -2029,7 +2238,7 @@
        lanesx {'text 1 'rodata 2 'data 3 'nifs 4 'bss 11}
        st (ldstab objs glo lanesx symf symz)
        shstr (o-strtab [".text" ".rodata" ".data" ".love.nifs" ".dynamic" ".got" (w32 ? ".rel.dyn" ".rela.dyn")
-                         ".dynsym" ".hash" ".dynstr" ".bss" ".symtab" ".strtab" ".shstrtab" ".comment"])
+                         ".dynsym" ".hash" ".dynstr" ".bss" ".symtab" ".strtab" ".shstrtab" ".comment" ".tdata"])
        (snm k) (<>shstr k)
        symo (ld-align 8 endf)
        stro (symo + #<st) strz #<>st
@@ -2040,7 +2249,7 @@
                     (shf (snm 0) 1 6 hdrsz hdrsz (t1 - hdrsz) 0 0 16 0)
                     (shf (snm 1) 1 2 o0 t1 (o1 - o0) 0 0 16 0)
                     (shf (snm 2) 1 3 d0 (fo d0) (<ed - d0) 0 0 16 0)
-                    (shf (snm 3) 1 3 (min n0 <en) (fo (min n0 <en)) (<en - min n0 <en) 0 0 16 0)
+                    (shf (snm 3) 1 3 (min n0 ne0) (fo (min n0 ne0)) (ne0 - min n0 ne0) 0 0 16 0)
                     (shf (snm 4) 6 3 dy0 (fo dy0) (dynz * ndy) 10 0 wz dynz)      ; link=.dynstr
                     (shf (snm 5) 1 3 got0 (fo got0) (wz * ni) 0 0 wz wz)
                     (shf (snm 6) (w32 ? 9 4) 2 ra0 (fo ra0) (relz * nr) 8 0 wz relz)        ; link=.dynsym
@@ -2051,18 +2260,20 @@
                     (shf (snm 11) 2 0 0 symo #<st 13 (st 2) wz symz)
                     (shf (snm 12) 3 0 0 stro strz 0 0 1 0)
                     (shf (snm 13) 3 0 0 ssto sstz 0 0 1 0)
-                    (shf (snm 14) 1 48 0 cmto cmtz 0 0 1 1)])
+                    (shf (snm 14) 1 48 0 cmto cmtz 0 0 1 1)
+                    (tls? ? (shf (snm 15) 1 1027 tl0 (fo tl0) (end - tl0) 0 0 tal 0))])
        ; ..pt_phdr first: bionic's linker will not run an object without one
        phs ([(phf 6 4 eh eh eh phz phz wz)] + (exe ? [(phf 3 4 ipo ipo ipo ipz ipz 1)] ())
             + [(phf 1 5 0 0 0 t1 t1 pg)
             (phf 1 4 t1 o0 o0 (o1 - o0) (o1 - o0) pg)
             (phf 1 6 (fo d0) d0 d0 (dend - d0) (bend - d0) pg)
             (phf 2 6 (fo dy0) dy0 dy0 (dynz * ndy) (dynz * ndy) wz)
-            (phf 0x6474e551 6 0 0 0 0 0 16)])
+            (phf 0x6474e551 6 0 0 0 0 0 16)]
+            + (tls? ? [(phf 7 4 (fo tl0) tl0 tl0 (end - tl0) (end - tl0) tal)]))
        ; a `_start` makes the object runnable too, through the system loader: its entry
        ent (glo "_start" @ e (two? e ? <e 0))
        ; ..a softfp link says so: EF_ARM_ABI_FLOAT_SOFT for the hard bit
-       hdr (w32 ? (elf32-hdrn 3 ent mach (sf ? 83886592 (elf32-eflags target)) [shto 16 14] phs) (elf64-hdrn 3 ent mach [shto 16 14] phs))
+       hdr (w32 ? (elf32-hdrn 3 ent mach (sf ? 83886592 (elf32-eflags target)) [shto (16 + ?tls?) 14] phs) (elf64-hdrn 3 ent mach [shto (16 + ?tls?) 14] phs))
        ; ..the loader's path after the phdrs, then zeros out to the text
        ipb [((exe ? (chars ip) ()) + ld-zeros (hdrsz - ipo - (exe ? #ip 0)))]
        (hdr . (ipb + >en + pad + [dbytes]

@@ -78,7 +78,8 @@ int pthread_mutex_unlock(pthread_mutex_t *m) {
   __pt_give(&m->__lock);
   return 0; }
 
-/* a condition is a sequence word that a signal moves; waking early is allowed */
+/* a condition is a sequence word that a signal moves; waking early is allowed. a signal may
+ * come without the mutex, so the add is atomic: a torn one could lay an old value back */
 int pthread_condattr_init(pthread_condattr_t *a) { a->__unused = 0; return 0; }
 int pthread_condattr_destroy(pthread_condattr_t *a) { return 0; }
 int pthread_cond_init(pthread_cond_t *c, pthread_condattr_t const *a) { c->__seq = 0; return 0; }
@@ -96,5 +97,5 @@ static int __pt_cwait(pthread_cond_t *c, pthread_mutex_t *m, struct timespec con
   return r; }
 int pthread_cond_wait(pthread_cond_t *c, pthread_mutex_t *m) { return __pt_cwait(c, m, 0); }
 int pthread_cond_timedwait(pthread_cond_t *c, pthread_mutex_t *m, struct timespec const *abs) { return __pt_cwait(c, m, abs); }
-int pthread_cond_signal(pthread_cond_t *c) { c->__seq++; __fx_wake(&c->__seq, 1); return 0; }
-int pthread_cond_broadcast(pthread_cond_t *c) { c->__seq++; __fx_wake(&c->__seq, 0x7fffffff); return 0; }
+int pthread_cond_signal(pthread_cond_t *c) { __love_fadd(&c->__seq, 1, __ATOMIC_SEQ_CST); __fx_wake(&c->__seq, 1); return 0; }
+int pthread_cond_broadcast(pthread_cond_t *c) { __love_fadd(&c->__seq, 1, __ATOMIC_SEQ_CST); __fx_wake(&c->__seq, 0x7fffffff); return 0; }

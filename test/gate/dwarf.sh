@@ -509,4 +509,44 @@ if [ -n "$gdb" ] && have arm-none-eabi-gcc && have arm-none-eabi-ld && have qemu
 else
   gate_partly "$name: no gdb for arm, arm-none-eabi toolchain or qemu-system-arm, the thumbs' sessions skipped"
 fi
-echo "dwarf: two units on x64 a64 rv64 rv32 verified, gdb breaks by line in each and unwinds, reads types, globals, locals and inlined copies; on mips, arm, i386 and the thumbs' boards too, less the copies; every function of raster.c has an fde"
+# gcc's rv64 object: its unwind rows and dwarf hold label differences the link settles once it has
+# shortened the calls. ours, laid where GNU ld's is, reads the same
+if [ -n "$dd" ] && have riscv64-linux-gnu-gcc && have riscv64-linux-gnu-ld; then
+  cat > "$d/r.c" <<'EOF'
+/* unwind rows a short, a one-byte and a two-byte advance apart, and values tracked across them */
+int far(int (*f)(int), int n) {
+  volatile char x[300];
+  if (n < 0) { for (int i = 0; i < 300; i++) x[i] = i * i / 3 % 7; for (int i = 0; i < 300; i++) x[i] += i * 11 / 5; return x[7]; }
+  int r = f(n);
+  for (int i = 0; i < r; i++) x[i] = r / (i + 1) % 5 + n * i;
+  return r + f(r) + x[0];
+}
+static __attribute__((noinline)) int one(int v) { return v + 1; }
+__attribute__((noinline)) int two(int a, int b) { int s = 0; for (int i = a; i < b; i++) { int k = far(one, i); s += k * i; if (s > 99) s -= one(k); } return s; }
+int main(void) { return two(1, 3); }
+void _start(void) { main(); for (;;); }
+EOF
+  : > "$d/r.rel"
+  for o in 0 2; do
+    riscv64-linux-gnu-gcc -march=rv64g -O$o -g -w -ffreestanding -fno-pie -fno-stack-protector -fno-reorder-functions \
+      -fno-asynchronous-unwind-tables -fno-unwind-tables -c -o "$d/r.o" "$d/r.c" || fail "gcc's rv64 object"
+    riscv64-linux-gnu-readelf -rW "$d/r.o" >> "$d/r.rel"
+    mc -t rv64 -g -nostdlib -o "$d/r.ours" "$d/r.o"
+    at=`riscv64-linux-gnu-nm -n "$d/r.ours" | sed -n 's/ [Tt] .*//p' | head -n 1`
+    riscv64-linux-gnu-ld --no-relax-gp -Ttext 0x$at -o "$d/r.gnu" "$d/r.o" || fail "GNU ld's link of the rv64 object"
+    for x in ours gnu; do "$dd" --debug-info --debug-line --debug-frame "$d/r.$x" | sed 1d > "$d/r.$x.txt"; done
+    grep -q DW_CFA_advance_loc2 "$d/r.gnu.txt" || [ $o = 2 ] || fail "the rv64 object has no two-byte advance"
+    cmp -s "$d/r.ours.txt" "$d/r.gnu.txt" || { diff "$d/r.gnu.txt" "$d/r.ours.txt" | head -20; fail "gcc's rv64 object at -O$o: our link's dwarf is not GNU ld's"; }
+  done
+  for k in SET6 SUB6 SET8 SUB8 SET16 SUB16 SET_ULEB128 SUB_ULEB128; do
+    grep -q "R_RISCV_$k " "$d/r.rel" || fail "gcc's rv64 objects hold no $k"
+  done
+  # a difference past its field refuses
+  printf '%s\n' .text a: '.space 200' b: ret .data '.reloc ., R_RISCV_SET_ULEB128, b' '.reloc ., R_RISCV_SUB_ULEB128, a' '.byte 0' > "$d/ru.s"
+  riscv64-linux-gnu-gcc -c -o "$d/ru.o" "$d/ru.s" || fail "the uleb128 object"
+  "$ho/love" mooncc -t rv64 -shared -o "$d/ru.so" "$d/ru.o" > "$d/ru.log" 2>&1 && fail "a uleb128 past its field was laid"
+  grep -q link-range "$d/ru.log" || { cat "$d/ru.log"; fail "a uleb128 past its field: not refused by range"; }
+else
+  gate_partly "$name: no riscv64-linux-gnu-gcc and ld, gcc's rv64 dwarf by our link skipped"
+fi
+echo "dwarf: two units on x64 a64 rv64 rv32 verified, gdb breaks by line in each and unwinds, reads types, globals, locals and inlined copies; on mips, arm, i386 and the thumbs' boards too, less the copies; every function of raster.c has an fde; gcc's rv64 dwarf and unwind rows by our link are GNU ld's"
