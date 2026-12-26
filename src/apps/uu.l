@@ -78,7 +78,7 @@
    (lzy th) ['lz {0 th}]
    (lzm m th) (ung m @ ['lam q] (kof q @ 1 0 2 (lzy th) (th 0)) (th 0))
    (frc v) (two? v && <v == 'lz ? (v 1 @ c (peep c 1 0 ? (c 0) (: x ((c 0) 0) (pin c 0 x, pin c 1 1, x)))) v)
-   (vof-sym en x) (assq x en @ (_ y) (frc y) (GLOB x @ (_ y) (glue x (frc y)) (scare 'uu-unbound x)))
+   (vof-sym en x) (? (two? en) (? (<<en == x) (frc (<en 1)) (vof-sym >en x)) (GLOB x @ (_ y) (glue x (frc y)) (scare 'uu-unbound x)))
 
    ; --- comp: a term walked once into a love function of the env. vof-sym stays inside the
    ; (\ en ..): a later defn must be visible to a term compiled earlier.
@@ -138,9 +138,15 @@
          ['pr2 w]               (ks 1 @ ca (en \ dop2 (ca en)))
          ['ii1 a]               (ks 1 @ ca (en \ ['i1 (ca en)]))
          ['ii2 b]               (ks 1 @ ca (en \ ['i2 (ca en)]))
-         (: cf (ks 0) cas (map (i \ ks (i + 1)) ^(#t - 1)) (en \ spine en (cf en) cas)))
+         ; an application: its operands in turn, a name's or a lambda's laid at once
+         (foldl (\ f i (: a (ks (i + 1)) u (t (i + 1))
+                         (two? u && !(at? u) && <u != 'lam ? (en \ vaq en (f en) a) (en \ vapp (f en) (a en)))))
+          (ks 0) ^(#t - 1)))
 
-   (spine en f cas) (cas @ [a] (vapp f (a en)) (a . u) (spine en (vapp f (a en)) u) f)
+   ; an operand waits in a cell where the lambda reads it only under a lambda or a branch
+   (vaq en f a)
+   (? (<f == 'lam) (: q (f 1) k (kof q) (? (k == 0) (capp q (a en)) (k == 1) (capp q 0) (capp q (lzy (_ \ a en)))))
+      (vapp f (a en)))
 
    vog (flip comp)                               ; compile, then run
    ; out of the module a value is the one computed, every glue taken off; none is made unless
@@ -991,11 +997,12 @@
            [(ung f) (rev ms)])
     (go f T 0 ()))
    ; a head whose own body holds the scrutinee would hide it from the motive
+   ; conv is asked only of a value with s's own tag
    (el-has d s v)
    (? (gl? v) (el-has d s (ung v))
       (atom? v) 0
       (<v = 'clo) (el-has (d + 1) s (<>v ['nv d]))
-      (conv d v s || any (el-has d s) >v))
+      ((!(two? s) || <v == <(ung s)) && conv d v s || any (el-has d s) >v))
    (el-hides s d v ms) (two? s && el-has d <s v && !(any (el-has d <s) (map el-res ms)))
    (el-refold en R s d v)
    (: (go cs)
@@ -1315,21 +1322,32 @@
    ; pattern metavariable i, er0 er1 ..: named once
    (el-pmv i) (peep EL-PM i 0 @ k (nom? k ? k (intern ("er" + show i) @ k (pin EL-PM i k, pin EL-PM k 1, k))))
    (el-res v0) (: v (ung v0) (v @ ['nv k] (nom? k ? (peep (EL 0) k 0 @ m (two? m ? (el-res <m) v)) v) v))
-   (el-solve v w) (v @ ['nv k] (pin (EL 0) k [w], 1) 0)
+   (el-solve v w) (v @ ['nv k] (pin (EL 0) k [w], (peep EL 3 0 @ 0 0 l (pin EL 3 (k . l))), 1) 0)
+   ; th's answer, what it solved unsolved again where that is no
+   (el-try th) (: was (peep EL 3 0) _ (pin EL 3 ()) r (th 0) s (EL 3)
+                (r ? (pin EL 3 (was == 0 ? 0 (el-cat s was)), 1) (each s (k \ pin (EL 0) k 0), pin EL 3 was, 0)))
    (el-same? ['nv k] ['nv j]) (k = j)
    ; a metavariable applied is not first order: it waits for its own argument
    (el-flex? v) (ung v @ ['na f _] (: g (el-res f) (el-meta? g || el-flex? g)) 0)
    ; one value, or one name glued with the very operands, is itself: nothing in it to solve
-   (el-uni d a b)
-   (? (gl? a && gl? b && <>a == <>b && el-same-all? (gargs a) (gargs b)) 1
+   (el-uni d a b) (el-un 1 d a b)
+   ; two glues of one name try their operands first, unfolding nothing (u 0), then their values. not
+   ; where one value alone is a glue: andb true (andb x y) is to match as andb x y
+   (el-uns u d as bs) (two? as ? (two? bs && el-un u d <as <bs && el-uns u d >as >bs) (atom? bs))
+   (el-un u d a b)
+   (? (gl? a && gl? b && <>a == <>b &&
+       (: p (gargs a) q (gargs b)
+        (el-same-all? p q || gl? (a 3) == gl? (b 3) && #p = #q && el-try (_ \ el-uns 0 d p q)))) 1
    (: x (el-res a) y (el-res b)
     (? (x == y || el-same? x y) 1
        (el-meta? x) (el-solve x y)
        (el-meta? y) (el-solve y x)
+       (u == 0 && (gl? a || gl? b)) 0
        (el-flex? x || el-flex? y) (el-flex? x && el-pu d x y || el-flex? y && el-pu d y x)
        (two? x && two? y && <x == <y)
-        (<x = 'clo ? (el-uni (d + 1) (<>x ['nv d]) (<>y ['nv d]))
-          (: (go u w) (two? u && two? w ? (el-uni d <u <w, go >u >w) 0) (go >x >y)))
+        (<x = 'clo ? (el-un u (d + 1) (<>x ['nv d]) (<>y ['nv d]))
+          u == 0 ? (el-uns 0 d >x >y)
+          (: (go p w) (two? p && two? w ? (el-un 1 d <p <w, go >p >w) 0) (go >x >y)))
        0)))
    ; ?m x1 .. xn, the xs distinct levels: ?m is y with the xs abstracted, if y names no level
    ; past ?m's own and not ?m itself
@@ -1528,7 +1546,7 @@
    ; it elaborates with UU : UU, as it is untrusted; defq checks its term with universes
    (elq nm T0 t0)
    ; each its own metavariables and patterns, so none outlives it
-   (: _ (pin EL 0 {}, pin EL 1 {}, pin EL 2 {}, pin GLUE 0 1)
+   (: _ (pin EL 0 {}, pin EL 1 {}, pin EL 2 {}, pin EL 3 0, pin GLUE 0 1)
       was (univ 0)
       T (sugar T0)
       t (trap (_ \ (: G (chk 0 0 0 T 'UU, pin ELH 0 (foldl (l \ c \ el-ins c l) () (catmap el-cand (el-uniq (el-cat (el-heads T) (peep ELH 1 ()))))), vog 0 T)
