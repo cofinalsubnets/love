@@ -146,7 +146,8 @@ carried and not baked).
   value op answers the value | () absence | a nom. src/inle/posix.c holds rename symlink readlink chmod chown utime
   umask rmdir hardlink (`link` the word belongs to the chain ctor). test/fs.l smokes them
   under test_hostnif. `!e` is the success test, `nom? e` the failure test, and a
-  specific errno matches by name (mv's `(= e 'exdev)` lane). test/kore/fs.sh
+  specific errno matches by name (mv's `(= e 'exdev)` lane, which copies as `cp -a` does and then
+  removes; both keep times to the millisecond, and not a link's own). test/kore/fs.sh
   carries a failure row per tool.
 * **exit codes.** 0 clean, 1 something failed (reported on err, the loop continued), 2 usage;
   diff keeps its classic 0/1/2 triple.
@@ -281,15 +282,22 @@ no name for are kept as the terminal has them).
 
 A POSIX awk: BEGIN/END, `pattern { action }` items, `expr, expr` ranges, fields with `$0`
 rebuilding on either side, the special variables (NR NF FS OFS ORS FILENAME FNR SUBSEP RSTART
-RLENGTH CONVFMT OFMT), arrays with `in` and `delete`, user functions whose array parameters
+RLENGTH CONVFMT OFMT ENVIRON ARGV ARGC), arrays with `in` and `delete`, user functions whose array parameters
 pass **by reference**, and the builtins length substr index split sub gsub match sprintf sin
-cos atan2 exp log sqrt int rand srand tolower toupper system close. `-F`, `-v var=value`,
+cos atan2 exp log sqrt int rand srand tolower toupper system close fflush, and gawk's strftime
+mktime and systime. `print` and `printf` go to a file (`>` `>>`) or a command (`| "cmd"`), and `getline`
+reads the main input, a file (`< "f"`) or a command (`"cmd" | getline`), into `$0` or a name. `-F`, `-v var=value`,
 `-f progfile` (repeatable) and command-line `var=value` between file arguments. Regexes are
 re.l's ERE dialect; the whole language is smoked byte-identical against gawk in `make
 test_kore`, the pure floor is lawed.
 
-Three pieces are worth knowing before reading it:
+Four pieces are worth knowing before reading it:
 
+* **a redirection is held open under its kind and name** until `close` or the end, where the newest
+  is closed first and each command waited for, as gawk does. `close` and `system` answer a command's
+  status, a signal death as the shell's 128 and up. `cmd | getline` leaves NR alone, gawk's rule and
+  busybox's, not POSIX's. Stdout is flushed ahead of any wait, so what
+  awk prints and what an unclosed command prints may fall in another order than gawk's. A write to a command that has gone is dropped, where gawk stops with 2.
 * **the value is four-faced.** `()` uninitialised, a number, a string, and `('sn n s)` — a
   STRNUM, the thing that came off input looking like a number. It must compare as a number and
   print as the text it arrived in: `"007"` from a field is 7 to `==` and `007` to `print`. Two
@@ -304,11 +312,10 @@ Three pieces are worth knowing before reading it:
   readily as for `()`. awk leans on the difference every line, so the empty question is asked by
   identity (`aw-nil?` is `(id? v ())`) and never by truth. Getting this wrong prints `0` as `""`.
 
-Out of dialect, deliberately — each a rung, not an oversight: **getline** in every spelling
-(it is the one construct that makes the record loop re-entrant, and half a getline is worse
-than none); **output pipes** (`print | "cmd"` — plain `>` and `>>` to a file are here);
-**RS** other than newline; **ARGV/ARGC and ENVIRON** (the arguments are walked, not published);
-printf's `*` width and `#` flag.
+A write to ENVIRON reaches the commands awk runs and, as TZ, the clock; a number written there is handed
+on as its text, where gawk hands on nothing.
+Out of dialect, deliberately — each a rung, not an oversight: **RS** other than newline;
+gawk's `|&`; printf's `*` width and `#` flag.
 
 ## find (src/apps/kore/find.l)
 
@@ -462,7 +469,10 @@ rather than as an error.
 ## the clock (src/apps/kore/proc.l)
 
 `date` prints in the zone TZ names, else /etc/localtime: a TZif file, or a posix rule; `-u`, an
-empty TZ or nothing readable is UTC. `-d` reads its date in that zone too, as `touch -d` does,
+empty TZ or nothing readable is UTC. The format is strftime's in the C locale, with GNU's flags
+`-` `_` `0` `^` `#` and a width. `%N` is a file's nanoseconds under `-r`; of the clock love reads the millisecond, and
+the last six figures are 0. `-d` takes a fraction of a second (`@1.5`, `10:20:30.25`, `1.5 seconds ago`) to nine
+figures, `touch -d` keeping the millisecond. `-d` reads its date in that zone too, as `touch -d` does,
 unless a zone is spelled (`Z`, `+0200`) or it is `@SECONDS`. Days and months move the wall clock,
 hours the moment; a time the clock skips is refused, and one it tells twice is the one glibc
 picks. One known difference: with a spelled zone and days to add, GNU's sum can shift where the
@@ -912,9 +922,8 @@ flag, and ed's `-x` and `-r`.
 
 ## not built
 
-Polish, as need arises: printf's `%a`, od's `-t f` and `-w`, date's weekday names (`next friday`)
-and `%R`, the checksums' `--tag`, written or read back by `-c`, grep -P, and awk's output pipes
-and `strftime`.
+Polish, as need arises: printf's `%a`, od's `-t f` and `-w`, date's weekday names (`next friday`),
+the checksums' `--tag`, written or read back by `-c`, and grep -P.
 Left out of the coreutils batch deliberately: `fmt` `pr` `csplit` `ptx` `numfmt` (each its own
 layout language, not another row).
 shred draws its pattern order from its own random numbers, as GNU's does, so the two agree on

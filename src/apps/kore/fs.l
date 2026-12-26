@@ -37,13 +37,16 @@
                  (hot? q ? (say q <>r, close q, 1) 0))
        0)))
    ; the stat leads so `cannot open X` and `cannot create Y` stay apart (one errno covers
-   ; either end); it is the stat the mode comes from. ucopy1 says and answers 0; ucopy leaves 1
+   ; either end). a new file takes src's permission bits under the umask, never its setuid
+   ; ones; one already there keeps its own. ucopy1 says and answers 0; ucopy leaves 1
    (usay-err m) (say err m, put err 10, 0)
+   (umasked m) (m & (4095 ^ umask-now 0))
    (ucopy1 who src dst)
-    (stat src @ st
-     (? (atom? st) (usay-err (who + ": cannot open " + src))
-        !(ucopy-bytes src dst) (usay-err (who + ": cannot create " + dst))
-        (chmod dst (4095 & <>>st), 1)))
+    (: st (stat src) was (stat dst)
+       (? (atom? st) (usay-err (who + ": cannot open " + src))
+          !(ucopy-bytes src dst) (usay-err (who + ": cannot create " + dst))
+          (two? was) 1
+          (chmod dst (umasked (511 & st 2)), 1)))
    (ucopy who src dst) (ucopy1 who src dst ? 1 (uleave 1))
    ; m said on stderr and a line read back: 1 for a y or Y first, else 0 (eof too)
    (uyes m) (: _ (say err m, flush err)
@@ -177,7 +180,7 @@
         t1 (tzday <x Y * 86400 + x 1 - z 'so)
         t2 (tzday <y Y * 86400 + y 1 - z 'do)
         in (t1 < t2 ? (t1 <= t && t < t2) !(t2 <= t && t < t1))
-        (in ? [(z 'do) (z 'dst)] [(z 'so) (z 'std)])))
+        (in ? [(z 'do) (z 'dst) 1] [(z 'so) (z 'std)])))
    ; TZif, the 64-bit block when there is one -> {'ts 'ix 'ty 'rp} or ()
    (tzif s)
     (!(44 <= #s && snip s 0 4 = "TZif") ? ()
@@ -191,7 +194,7 @@
         tc (c 3) yc (c 4) cc (c 5)
         p0 (b + 44) p1 (p0 + w * tc) p2 (p1 + tc) p3 (p2 + 6 * yc)
         (nul j) (p3 + cc <= j || s j = 0 ? j (nul (j + 1)))
-        ty (map (i \ (p2 + 6 * i @ q [(tzs s q 4) (snip s (p3 + s (q + 5)) (nul (p3 + s (q + 5))))])) ^yc)
+        ty (map (i \ (p2 + 6 * i @ q [(tzs s q 4) (snip s (p3 + s (q + 5)) (nul (p3 + s (q + 5)))) (s (q + 4))])) ^yc)
         pe (p3 + cc + c 2 * (w + 4) + c 1 + c 0)
         (eol j) (#s <= j || s j = 10 ? j (eol (j + 1)))
         ft (two && pe < #s && s pe = 10 ? (snip s (pe + 1) (eol (pe + 1))) "")
@@ -219,6 +222,59 @@
             (tablet? ru) (tzrule-at ru)
             tz-utc))))
    (tz-local zf s) (s + <(zf s))         ; utc seconds -> the zone's own, for civil
+   ; strftime in the C locale, with GNU's flags - _ 0 ^ # and a width. zn is [offset abbreviation]:
+   ; the fields are local, %s stays the epoch's. a letter it does not know stands as spelled
+   (udatez fmt ms zn)
+    (: s0 (ms // 1000) off <zn
+       s (s0 + off)
+       days (tzday0 s) secs (s - days * 86400)
+       ymd (civil days)
+       Y <ymd M <>ymd D <>>ymd
+       hh (secs // 3600) mm ((secs % 3600) // 60) ss (secs % 60)
+       h12 (hh % 12 @ h (h ? h 12))
+       wd (wday days) mwd ((wd + 6) % 7)
+       yd (days - epoch-days Y 1 1)
+       thu (days - mwd + 3) G <(civil thu)      ; the iso week is its thursday's
+       (as f) (udatez f ms zn)
+       (pad w c t) (#t < w ? (pad w c (string c + t)) t)
+       ; a letter -> [number width pad sign], a text, or (). w is the width asked, for %F's year
+       (conv d w)
+        (d @ 89 [Y 1 48] 71 [G 1 48] 67 [(Y // 100) 2 48] 121 [(Y % 100) 2 48] 103 [(G % 100) 2 48]
+             109 [M 2 48] 100 [D 2 48] 101 [D 2 32] 106 [(yd + 1) 3 48]
+             72 [hh 2 48] 107 [hh 2 32] 73 [h12 2 48] 108 [h12 2 32] 77 [mm 2 48] 83 [ss 2 48]
+             85 [((yd + 7 - wd) // 7) 2 48] 87 [((yd + 7 - mwd) // 7) 2 48]
+             86 [((thu - epoch-days G 1 1) // 7 + 1) 2 48]
+             117 [(wd ? wd 7) 1 48] 119 [wd 1 48] 115 [(abs s0) 1 48 (s0 < 0 ? "-" "")]
+             97 (wd3 wd) 65 (wdl wd) (98 || 104) (mon3 (M - 1)) 66 (monl (M - 1))
+             112 (hh < 12 ? "AM" "PM") 80 (hh < 12 ? "am" "pm")
+             99 (as "%a %b %e %H:%M:%S %Y") (68 || 120) (as "%m/%d/%y") (84 || 88) (as "%H:%M:%S")
+             70 (zpad (max 4 (w - 6)) (show Y) + as "-%m-%d") 82 (as "%H:%M") 114 (as "%I:%M:%S %p")
+             90 (zn 1)
+             122 (abs off @ a [(a // 3600 * 100 + a % 3600 // 60) 5 48 (off < 0 ? "-" "+")])
+             37 "%" 110 "\n" 116 "\t" ())
+       n #fmt o (jug 0)
+       (at j) (j < n ? (fmt j) 0)
+       (flags j p up) (at j @ (45 || 48 || 95) (flags (j + 1) (at j) up)
+                              94 (flags (j + 1) p 1) 35 (flags (j + 1) p 2) [j p up])
+       (num j w) (48 <= at j <= 57 ? (num (j + 1) (w * 10 + at j - 48)) [j w])
+       ; a number: a zero goes behind the sign, a space ahead of it
+       (lay v p w)
+        (: t (show <v) sg (string? (v 3) ? (v 3) "") W (0 < w ? w (v 1))
+           c (p @ 95 32 48 48 (v 2))
+           (p = 45 ? (sg + t) (c = 48 ? (sg + pad (W - #sg) c t) (pad W c (sg + t)))))
+       (go k)
+        (n <= k ? (slurp o)
+         (fmt k != 37 ? (put o (fmt k), go (k + 1))
+          (: fr (flags (k + 1) () 0) p (fr 1) up (fr 2)
+             nr (num <fr 0) w <>nr
+             j (at <nr @ (69 || 79) (<nr + 1) <nr)
+             d (at j) v (conv d w)
+             (say o (? (two? v) (lay v p w)
+                       (string? v) (pad (p = 45 ? 0 w) (p = 48 ? 48 32)
+                                    (up @ 1 (d = 80 ? v (upper v)) 2 (d @ 99 v (80 || 90 || 112) (lower v) (upper v)) v))
+                       (snip fmt k (min n (j + 1)))),
+              go (j + 1)))))
+       (go 0))
 
    ; -- ls. uopt keeps presence and not order, so where GNU lets the last format flag win
    ; these rank: -l, then -1, -x, -C; none spelled is columns on a terminal, a name a line
@@ -406,6 +462,57 @@
            (udie 1 (who + ": target " + dst + " is not a directory"))
           (: ok (foldl (ok \ src \ (each1 src (udest src dst) ? ok 0)) 1 srcs)
              (ok ? 0 1))))
+   ; whether d would land inside the directory s: some directory above it is s
+   (uinside? s d)
+    (: (id q) (stat q @ st (two? st && charm? (ust-at st 11) && ust-at st 8 ? [(st 11) (st 8)]))
+       me (id s)
+       (up q was) (id q @ i (? (!i || i = was) 0 (i = me) 1 (up (q + "/..") i)))
+       (me ? (up (udir d) ()) 0))
+   ; the copy under cp and under mv across filesystems. a link lands as a link where kind says
+   ; one; r? makes a fifo or a device anew, never reading it; p? keeps owner, mode and time, an
+   ; owner refused costing the setuid bits. may is asked before an entry lands, said told after
+   (ucpwalk who r? p? kind may said)
+    (: (no what q) (usay-err (who + ": cannot " + what + " " + q))
+       (keep st d)
+        (: own? (lchown d (st 4) (st 5) ? 0 1)
+           _ (chmod d (st 2 & (own? ? 4095 511)))
+           (utime d (st 1)))
+       (link s d)
+        (: tg (readlink s) st (lstat s)
+           _ (ukind d ? (unlink d))
+           (? !(string? tg) (no "read" s)
+              (symlink tg d) (no "create" d)
+              (: _ (p? ? (lchown d (st 4) (st 5))) 1)))
+       (file s d)
+        (: st (stat s)
+           new? (r? && two? st && elem (61440 & st 2) '(4096 8192 24576 49152))
+           k (? !new? (ucopy1 who s d)
+                (umknod who d (st 2) (ust-at st 12)) (no "create" d)
+                (: _ (chmod d (umasked (511 & st 2))) 1))
+           _ (k && p? && two? st ? (keep st d))
+           k)
+       ; top-down: a directory laid first, its entries after, its mode last. a new one keeps the
+       ; setgid bit its parent gave it, and one already there its whole mode
+       (tree s d)
+        (: there (udirp d)
+           _ (there ? 0 (mkdir d 493, said s d))
+         (!(udirp d) ? (no "create" d)
+          (: ok (foldl (ok \ nm \ (: sp (s + "/" + nm) dp (d + "/" + nm)
+                                     k (? (kind sp = 'dir) (tree sp dp)
+                                          (may sp dp) (one sp dp)
+                                          1)
+                                     (k ? ok 0)))
+                       1 (readdir s))
+             st (stat s)
+             _ (? !(two? st) ()
+                  p? (keep st d)
+                  there ()
+                  (chmod d (umasked (1023 & st 2) | (stat d @ dt (two? dt ? (1024 & dt 2) 0)))))
+             ok)))
+       (one s d) (: k (kind s = 'link ? (link s d) (file s d)) _ (k ? (said s d)) k)
+       (s \ d \ (? !(kind s = 'dir) (one s d)
+                   (uinside? s d) (no "copy into itself" s)
+                   (tree s d))))
    (cp-main as)
     (: fo (uflags "cp" as '(116) "afinpPLrRtuv")
        t <fo
@@ -416,50 +523,39 @@
        how (uoptlast as '(102 105 110) '(116) ())
        (said s d) (t 118 ? (say out ("'" + s + "' -> '" + d + "'\n")) 0)
        (kind q) (deref? ? (? (udirp q) 'dir (ukind q) 'file ()) (ukind q))
-       ; one thing that is not a directory
-       (one1 s d)
-        (: k (kind s = 'link ?
-              (readlink s @ tg
-               (ukind d ? (unlink d) 0,
-                (string? tg ? (symlink tg d ? (usay-err ("cp: cannot create " + d)) 1)
-                 (usay-err ("cp: cannot read " + s)))))
-              (: k (ucopy1 "cp" s d)
-                 st (k && p? ? (stat s))
-                 (two? st ? (utime d <>st) 0,
-                  k)))
-           (k ? (said s d) 0,
-            k))
-       ; -r is top-down: a directory laid first, its entries after, its mode last
-       (tree s d)
-        (udirp d ? 0 (mkdir d 493, said s d),
-         (!(udirp d) ? (usay-err ("cp: cannot create " + d))
-          (: ok (foldl (ok \ nm \ (: sp (s + "/" + nm) dp (d + "/" + nm)
-                                     k (? (kind sp = 'dir) (tree sp dp)
-                                          (uclob "cp" how (t 117) sp dp) (one1 sp dp)
-                                          1)
-                                     (k ? ok 0)))
-                       1 (readdir s))
-             st (stat s)
-             (two? st ? (chmod d (4095 & <>>st)) 0,
-              p? && two? st ? (utime d <>st) 0,
-              ok))))
+       walk (ucpwalk "cp" r? p? kind (uclob "cp" how (t 117)) said)
        (one src dst)
         (kind src @ k
          (? !k (usay-err ("cp: cannot stat " + src))
-            (k = 'dir) (r? ? (tree src dst) (usay-err ("cp: -r not given; omitting directory " + src)))
-            (uclob "cp" how (t 117) src dst) (one1 src dst)
+            (k = 'dir) (r? ? (walk src dst) (usay-err ("cp: -r not given; omitting directory " + src)))
+            (uclob "cp" how (t 117) src dst) (walk src dst)
             1))
        (cp-srcs "cp" (fo 1) (uoptv t 116) one))
    (mv-main as)
     (: fo (uflags "mv" as '(116) "finuvt")
        t <fo
        how (uoptlast as '(102 105 110) '(116) ())
+       (gone q)
+        (: d? (ukind q = 'dir)
+           ok (d? ? (foldl (ok \ nm \ (gone (q + "/" + nm) ? ok 0)) 1 (readdir q)) 1)
+           (? !ok 0
+              (d? ? (rmdir q) (unlink q)) (usay-err ("mv: cannot remove " + q))
+              1))
+       copy (ucpwalk "mv" 1 1 ukind (_ \ _ \ 1) (_ \ _ \ 0))
+       ; across filesystems: what is there goes, src is copied whole, and only then goes
+       (long src dst)
+        (: d? (ukind src = 'dir) k (ukind dst)
+           (? (d? && uinside? src dst) (usay-err ("mv: cannot move into itself " + src))
+              (k && !(d? = (k = 'dir))) (usay-err ("mv: cannot replace " + dst + " with " + src))
+              (k && (d? ? (rmdir dst) (unlink dst))) (usay-err ("mv: cannot replace " + dst))
+              (copy src dst) (gone src)
+              0))
        (one src dst)
         (? !(ukind src) (usay-err ("mv: cannot stat " + src))
            !(uclob "mv" how (t 117) src dst) 1
            (: e (rename src dst)
               k (? !e 1
-                   (e = 'exdev) (ucopy1 "mv" src dst ? (unlink src, 1) 0)  ; the long way
+                   (e = 'exdev) (long src dst)
                    (usay-err ("mv: cannot move " + src)))
               (k && t 118 ? (say out ("renamed '" + src + "' -> '" + dst + "'\n")) 0,
                k)))

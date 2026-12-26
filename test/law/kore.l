@@ -595,6 +595,10 @@
       (aw-lex "f(" = '((fname "f") (op "(") (eof "")))         ; a glued ( makes a call
       (aw-program (aw-lex "{print}") {} () = '((item () ((print () ())))))
       (aw-program (aw-lex "BEGIN{x=1}") {} () = '((begin ((expr (assign "=" (var "x") (num 1)))))))
+      (aw-program (aw-lex "{print|\"c\"}") {} () = '((item () ((print () ("|" (str "c")))))))
+      (aw-program (aw-lex "BEGIN{\"c\" \"d\"|getline x}") {} ()
+       = '((begin ((expr (getl "|<" (var "x") (cat (str "c") (str "d"))))))))
+      (aw-program (aw-lex "BEGIN{getline<\"f\"}") {} () = '((begin ((expr (getl "<" () (str "f")))))))
       (aw-program (aw-lex "/a/,/b/{}") {} () = '((range (ere "a") (ere "b") ())))))
 
 ; --- the pager (less.l): keys drive the pure engine a byte at a time; no tty, port or file ---

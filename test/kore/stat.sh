@@ -142,6 +142,53 @@ for s in 0 1 1000000000 1700000000 1234567890 951782400 2147483647 4102444800; d
 done
 LC_ALL=C date -u -r "$dt/f1" '+%Y-%m-%d %H:%M:%S' > "$g"
 korerun date -u -r "$dt/f1" '+%Y-%m-%d %H:%M:%S' > "$o"; same "date -r FILE"
+# every conversion, bare and with a flag or a width, before and after the epoch
+for s in 0 17357760 1230768000 1609459199 -86399; do
+  for p in '' - _ 0 ^ '#' 6 _8 012; do
+    f=+; for c in a A b B C d D e F g G h H I j k l m M p P r R s S T u U V w W x X y Y z Z c; do f="$f%$p$c|"; done
+    TZ=XYZ-9:30 LC_ALL=C date -d @$s "$f" > "$g"; TZ=XYZ-9:30 korerun date -d @$s "$f" > "$o"; same "date -d @$s, every conversion under '$p'"
+  done
+done
+# %N: a file's nanoseconds to the last figure, the clock's to its millisecond
+touch -d '2020-01-01 00:00:00.120450000' "$dt/fn" 2>/dev/null
+for f in %N %3N %6N %12N %-N %_N %-6N %_6N %-12N %_12N %03N %s.%N %%N %T.%1N; do
+  date -r "$dt/fn" "+$f" > "$g"; korerun date -r "$dt/fn" "+$f" > "$o"; same "date -r FILE +$f"
+done
+korerun date +%s%N | grep -qE '^[0-9]{13}000000$' || fail "kore date +%s%N: $(korerun date +%s%N)"
+n0=$(date +%s%3N); n1=$(korerun date +%s%3N); n2=$(date +%s%3N)
+[ "$n0" -le "$n1" ] && [ "$n1" -le "$n2" ] || fail "kore date +%s%3N: $n1, not in $n0 to $n2"
+# -d's fractions, a second's alone: cut to nine figures, floored under 0
+for z in UTC0 America/New_York; do
+  while IFS= read -r d; do
+    TZ=$z date -d "$d" '+%s.%N %T' > "$g" 2>/dev/null; a=$?
+    TZ=$z korerun date -d "$d" '+%s.%N %T' > "$o" 2>/dev/null; b=$?
+    [ $a = $b ] || fail "kore date -d '$d': exit $b, not $a"
+    same "date -d '$d', TZ=$z"
+  done <<'E'
+@1.5
+@-1.5
+@1,5
+@1.0000000019
+@-0.0000000001
+@1.
+@1.5.5
+@1.5 1 day
+2020-01-01 00:00:00.123456789
+1969-12-31 23:59:58,25
+2020-01-01T00:00:00.5Z
+2020-01-01 10:20:30.5 -0130
+2020-01-01 10:20:30.5 1 month ago
+2020-01-01 10:20.5
+2020-01-01 00:00:59.9 0.2 seconds
+2020-01-01 -1.0000000001 seconds
+2020-01-01 1 second 1.5 sec ago
+2020-01-01 1.5 days
+2020-01-01 1.5
+Jan 1, 2020
+Jan 1,2020
+E
+done
+[ "$(korerun date -d @5 +%s.%N)" = 5.000000000 ] || fail "kore date -d @5 +%N"
 # date's zones: tzif files (both hemispheres, odd offsets, past the last transition), posix
 # rules, an empty TZ. a missing zone is skipped; a posix rule only after 1970, as glibc
 for z in America/New_York Australia/Sydney Europe/London America/St_Johns Asia/Kolkata \
