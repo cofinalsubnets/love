@@ -2280,3 +2280,25 @@
  (elq uu-nc2 (pi h (paths bool true false) (paths nat 1 2)) (lam h (noconf h)))
  (elq uu-nc3 (pi x nat t (list nat) h (paths (list nat) (lcons nat x t) (lnil nat)) (paths nat x 0)) (lam x t h (noconf h)))
  ('el-noconf-same = trap (_ \ elq uu-nc4 (pi a nat b nat h (paths nat (succ a) (succ b)) empty) (lam a b h (noconf h))) 0 (a \ b \ a)))
+
+; --- two uses of one name match by their operands first, and by their values where that fails ---
+(test
+ (defq uu-op-and (pi a bool b bool ha (paths bool a true) hb (paths bool b true) (paths bool (andb a b) true))
+   (lam a b ha hb (transportf bool (lam q (paths bool (andb q b) true)) true a (pathsinv0 bool a true ha) hb)))
+ ; andb true (andb x y) is andb x y, so the holes are x and y
+ (elq uu-op1 (pi x bool y bool hx (paths bool x true) hy (paths bool y true) (paths bool (andb true (andb x y)) true))
+   (lam x y hx hy (uu-op-and _ _ hx hy)))
+ (defn uu-op-f (pi a nat b nat nat) (lam a b (add b a)))
+ (defq uu-op-l (pi x nat (paths nat (uu-op-f x 1) (succ x))) (lam x (idpath (succ x))))
+ ; the operands say x is y and then disagree: what they solved is forgotten, and x is succ y
+ (elq uu-op2 (pi y nat (paths nat (uu-op-f y 2) (succ (succ y)))) (lam y (uu-op-l _))))
+
+; --- an operand only a branch reads is worked out where the branch is taken: laid ahead, uu-lz1 takes 2 ** 60 steps ---
+(test
+ (defn uu-lz-t (pi n nat b bool bool)
+   (lam n (nat_rect (lam q (pi b bool bool)) (lam b b) (lam j ih b (lif bool b true (andb (ih b) (ih (negb b))))) n)))
+ (defq uu-lz1 (paths bool (uu-lz-t 60 true) true) (idpath true))
+ (defn uu-lz-i (pi b bool x nat y nat nat) (lam b x y (bool_rect (lam q nat) x y b)))
+ (3 = vof 0 '(uu-lz-i true (add 1 2) (add 5 5)))
+ (10 = vof 0 '(uu-lz-i false (add 1 2) (add 5 5)))
+ ('uu-idpath-mismatch = trap (_ \ defq uu-lz2 (paths nat (uu-lz-i false 3 (add 5 5)) 3) (idpath 3)) 0 (a \ b \ a)))
