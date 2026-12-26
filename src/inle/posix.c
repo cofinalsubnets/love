@@ -1375,9 +1375,10 @@ love_noinline static word host_posix_utime(struct g *g, word pw, word msw) {
  if (!p) return badarg(g);
  struct timespec ts[2];
  if (intp(msw)) {
-  int64_t ms = toi64(msw);
-  ts[0].tv_sec = ts[1].tv_sec = (time_t) (ms / 1000);
-  ts[0].tv_nsec = ts[1].tv_nsec = (long) (ms % 1000) * 1000000;
+  int64_t ms = toi64(msw), s = ms / 1000, r = ms % 1000;
+  if (r < 0) s--, r += 1000;                                // tv_nsec is never negative
+  ts[0].tv_sec = ts[1].tv_sec = (time_t) s;
+  ts[0].tv_nsec = ts[1].tv_nsec = (long) r * 1000000;
  } else
   ts[0].tv_sec = ts[1].tv_sec = 0, ts[0].tv_nsec = ts[1].tv_nsec = UTIME_NOW;
  return utimensat(AT_FDCWD, p, ts, 0) ? love_err(g, errno) : ZeroPoint; }

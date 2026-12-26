@@ -27,6 +27,8 @@
       (384 = (<>>(stat b) - 32768))
       !(utime b 1600000000000)
       (1600000000000 = <>(stat b))
+      !(utime b -1500)                       ; a fraction before 1970
+      (-1500 = <>(stat b))
       !(utime b ())
       (1600000000000 < <>(stat b))           ; "now" is later than the pinned past
       ('enoent = (chmod (d + "/nope") 384))
