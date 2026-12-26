@@ -441,7 +441,7 @@ fcfold:1+2 16
 fcmp:1 10
 fcmp:1+1 12
 fdead?:1+2 15
-feed:1+1 15
+feed:1+1 14
 ff:2+1 10
 ff:2+2 12
 ff:2+3 12
@@ -932,8 +932,8 @@ low?:1+5 10
 low?:1+6 16
 low?:1+7 10
 low?:1+8 16
-lower-via:1 15
-lower-with:1 15
+lower-via:1 14
+lower-with:1 14
 lowlane?:1 11
 lowlit:1+1 14
 lowlit:1+13 12
@@ -1582,9 +1582,9 @@ x6e-dsp:2 10
 x6e-mem?:2 11
 x6e-rg?:2 15
 x6g:2 11
-x6gi:2 12
-x6gm:2+1 12
-x6iq:2 12
+x6gi:2 11
+x6gm:2+1 11
+x6iq:2 11
 x6k1:2 12
 x6k2:2 14
 x6kf:2+8 10

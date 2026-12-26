@@ -686,6 +686,15 @@ case $tgt in rv64|rv32)
         [ $a -eq 42 ] || fail "got: clang $o $rx's -fPIC object reaches the wrong place, linked $pie (got $a want 42)"
       done
     done; done
+    # a weak symbol nothing defines is null under a load base too: clang's object and ours
+    for o in -O0 -O2; do
+      clang $gtc $o -w -ffreestanding -fPIC -c -o "$d/weak.o" test/cc/got/weak.c || fail "weak: clang $o could not build weak.c"
+      for pie in "" $gpie; do for w in "$d/weak.o" test/cc/got/weak.c; do
+        moonrun -t $tgt -os linux $o $pie -o "$d/weak" test/cc/got/weakmain.c "$w" > "$d/weak.log" 2>&1 || { cat "$d/weak.log" >&2; fail "weak: $w at $o did not link $pie"; }
+        qemu-riscv${tgt#rv} "$d/weak"; a=$?
+        [ $a -eq 42 ] || fail "weak: $w at $o, linked $pie (got $a want 42)"
+      done; done
+    done
     echo "got: clang's -fPIC object reads every global where the link lays it"
   else
     gate_partly "  (got: no clang to lay an -fPIC object)"

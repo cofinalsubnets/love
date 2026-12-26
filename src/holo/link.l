@@ -1099,19 +1099,35 @@
                     gp (elem k '(gotpcrel gotpcrelx))
                     gv (? gp (: v (s64 (ld-u64 ((charm? gs ? (gs + ad) sa) - (base + ro))))
                                 (fits32 v ? v (scare 'link-range <sy))))
-                    px (? (gp && !(charm? gs))
+                    wu (sy 1 = 2 && sy 3 = 0 && atom? (glo <sy))
+                    ; x64's address of a weak undefined under a load bias: the lea or the got mov a
+                    ; mov of the constant. a got slot held to zero, `cmpq $0`: a compare that answers as
+                    ; the slot would, rsp with itself for a null, with 0 for an address. -> (bytes field)
+                    wx (? (peep ob 'mach 0 = 62 && !(charm? gs) && pos <= off0 + ro - 2 && elem k '(pc32 gotpcrel gotpcrelx))
+                          (: o (off0 + ro) op (s (o - 2)) md (s (o - 1)) x3 (pos <= o - 3) rx (x3 ? (s (o - 3)) 0)
+                             im [199 (192 | ((md >> 3) & 7))] rw (72 | ((rx >> 2) & 1))
+                             (? (k == 'gotpcrel)
+                                 (? (x3 && ad = -5 && rx = 72 && op = 131 && md = 61 && ro + 5 <= sz && s (o + 4) = 0)
+                                    (wu || !relbox && sv = 0 ? [[72 57 228] [15 31 68 0]] [[72 131 252] [0 15 31 64]]))
+                                (!relbox || !wu || (md & 199) != 5) ()
+                                (kind = 41) (? (op = 139) [im (le32 0)])
+                                (x3 && elem rx '(72 76) && op = (k == 'pc32 ? 141 139) && (k == 'pc32 || ad = -4))
+                                 [(rw . im) (le32 (ld-u32 (ad + 4)))])))
+                    px (? (gp && !(charm? gs) && !(two? wx))
                           (: o (off0 + ro) op (s (o - 2)) md (s (o - 1)) ok (k == 'gotpcrelx && pos <= o - 2)
                              (? (ok && op = 139) [141 md]
                                 (ok && op = 255 && md = 21) [103 232]
                                 (ok && op = 255 && md = 37) [233 (byte (ld-u32 (gv + 1)))]
                                 (scare 'link-got <sy))))
-                    wu (sy 1 = 2 && sy 3 = 0 && atom? (glo <sy))
                     ; riscv's got auipc: of an import the slot's; else the symbol's own, its load by the
                     ; label an addi, and a weak undefined's a lui of zero, which no load bias moves
                     rg (rv && kind = 20)
                     _ (rg && ad != 0 ? (scare 'link-got <sy))
                     _ (rg && !(charm? gs) ? (pin his ['got (base + ro)] <sy))
-                    ru (? (rg && wu) (le32 (rle32 s (off0 + ro) & 3968 | 55)))
+                    lz (d \ le32 (ld-u32 (rle32 s (off0 + ro) & 3968 | 55 | ((d + 2048) & -4096))))
+                    ; ..under a load bias a plain auipc's too, its lo the addend's, and a call pair's
+                    ru (? !wu () rg (lz 0) !(rv && relbox) () (kind = 23) (lz ad)
+                          (kind = 19) (lz ad + le32 (ld-u32 (rle32 s (off0 + ro + 4) & 1048575 | ((ad & 4095) << 20)))))
                     rl (? (rv && (kind = 24 || kind = 25) && string? (peep his ['got sv] ()))
                           (: wd (rle32 s (off0 + ro))
                              (kind = 24 && elem (wd & 28799) '(8195 12291) ? (le32 (wd & 4294938496 | 19)) (scare 'link-got (his ['got sv])))))
@@ -1126,13 +1142,13 @@
                     ; a uleb128's SUB takes the SET's S+A, kept by its place
                     sg (k == 'subu ? (peep his (base + ro) () @ h (charm? h ? (h - tg) (scare 'link-unsorted (peep ob 'id 0)))) tg)
                     _ (k == 'setu ? (pin his (base + ro) tg) 0)
-                    _ (rv && (kind = 23 || rg) ? (pin his (base + ro) (two? ru ? 0 (s64 (ld-u64 (tg - (base + ro)))))) 0)
+                    _ (rv && (kind = 23 || rg) ? (pin his (base + ro) (two? ru ? ad (s64 (ld-u64 (tg - (base + ro)))))) 0)
                     ; -pie: record each abs64 site for the startup relocator to add the base.
                     ; -shared: record (site import value) for the loader, an import's addend or
                     ; the link-time value; a weak undefined stays zero.
                     _ (? (relbox && abs64? && dyn = 1)
                           (wu ? 0 (pin relbox 0 ([(base + ro) ix (ix ? ad sa)] . relbox 0)))
-                         (relbox && abs64?) (pin relbox 0 (base + ro . relbox 0))
+                         (relbox && abs64?) (wu ? 0 (pin relbox 0 (base + ro . relbox 0)))
                          (charm? ix && !gk && nelem kind (relbox 'br)) (scare 'link-import-addr <sy)
                          ; ..riscv's pair kind is a call where a jalr ends it, or a tail's addi then a jump
                          ; through it (jalr, c.jr, c.jalr); else an address
@@ -1146,6 +1162,7 @@
                     bs (? (two? ax) ax
                           (two? da) da
                           (two? ru) ru
+                          (two? wx) (wx 1)
                           (k == 'tpoff) (le64 (ld-u64 (sa - tp)))
                           (k == 'dtpoff) (le64 (ld-u64 (sa - <(glo " tl0"))))
                           (k == 'dtpw) (le32 (ld-u32 (sa - <(glo " tl0"))))
@@ -1162,7 +1179,7 @@
                                le32 (ld-u32 v)))
                           (: r (ld-fix be row (? sub? <acc (two? rl) rl (map (i \ s (off0 + ro + i)) ^w)) sg (base + ro))
                              (two? r ? r (scare 'link-range [<sy (ld-hex (base + ro)) (ld-hex sg)]))))
-                    g3 (? (two? gx) gx (two? dx) dx px)
+                    g3 (? (two? gx) gx (two? dx) dx (two? wx) <wx px)
                     (? sub? (go pos >es (bs . >acc))
                        (go (off0 + ro + w) >es
                            (? (two? g3) (bs . g3 . snip s pos (off0 + ro - #g3) . acc)
@@ -1221,12 +1238,16 @@
                                          ord))
         <str (1 + tally locs)])
 
-   ; the abs64 relocations across the set: the -pie table's entry count
+   ; the abs64 relocations across the set: the -pie table's entry count. a weak undefined's
+   ; word stays zero wherever the image lands, so it has no entry
    (ld-nabs objs)
-    (foldl (\ a ob (: t (peep ld-rtab (peep ob 'mach 0) {})
-                      (foldl (\ a2 tr (foldl (\ a3 e (peep t (e 1) () @ r (two? r && (r 1 == 'abs || r 1 == 'w32) ? (a3 + 1) a3))) a2 >tr))
-                             a (ob 'relas))))
-       0 objs)
+    (: defs {}
+       _ (each objs (ob \ each ^(peep ob 'nsym 0) (i \ peep (ob 'syms) i () @ sy (two? sy && 0 < sy 3 && elem (sy 1) '(1 2) && pin defs <sy 1))))
+       (null? ob e) (peep (ob 'syms) (e 2) () @ sy (two? sy && sy 1 = 2 && sy 3 = 0 && !(defs <sy)))
+       (foldl (\ a ob (: t (peep ld-rtab (peep ob 'mach 0) {})
+                         (foldl (\ a2 tr (foldl (\ a3 e (peep t (e 1) () @ r (two? r && (r 1 == 'abs || r 1 == 'w32) && !(null? ob e) ? (a3 + 1) a3))) a2 >tr))
+                                a (ob 'relas))))
+          0 objs))
 
    ; -- .comment, the producer record: NUL-separated strings, the inputs' deduped ahead of
    ; `prod`. a blob need not end in NUL, so the split is bounded.
@@ -1926,6 +1947,7 @@
        etd (ldemit cx 'tdata <en objs >en)
        tbz (<etd < tl1 ? [(ld-zeros (tl1 - <etd))])
        tail (tl1 < r0 ? [(ld-zeros (r0 - tl1))])
+       _ (pie && #(relbox 0) != nrel ? (scare 'link-pie-table [#(relbox 0) nrel]))
        rtab ((pie ? (catall (map le64 (rev (relbox 0))))) + ld-zeros (dend - r1))
        ei (img? ? (ldemit cx 'image iaddr objs ()) [iaddr])
        lanesx {'text 1 'rodata 2 'data 3 'nifs 4 'bss 6 'image 7}

@@ -2573,6 +2573,29 @@ if command -v qemu-aarch64 > /dev/null && [ -e /usr/aarch64-linux-gnu/lib/ld-lin
 else
   gate_partly "  (-dynamic-linker on a64 skipped: no qemu-aarch64 or /usr/aarch64-linux-gnu)"
 fi
+# a weak symbol nothing defines is null wherever the image lands, one defined is itself: our object
+# and other compilers', static, slid by our startup and by the loader's
+wkrun() { "$ho/.wk"; a=$?; [ $a -eq 42 ] || fail "weak: $1 (got $a want 42)"; }
+for o in 0 2; do
+  for p in "" -pie; do
+    moonrun -O$o $p -o "$ho/.wk" test/cc/got/weakmain.c test/cc/got/weak.c > "$ho/.wk.log" 2>&1 || { cat "$ho/.wk.log" >&2; fail "weak: mooncc -O$o $p"; }
+    wkrun "mooncc -O$o $p"
+  done
+  for k in "$cc_g" clang; do
+    command -v ${k%% *} > /dev/null || { gate_partly "  (weak: no $k)"; continue; }
+    $k -O$o -w -fPIC -c -o "$ho/.wk.o" test/cc/got/weak.c || fail "weak: $k -O$o could not build weak.c"
+    for p in "" -pie "-dynamic-linker /lib64/ld-linux-x86-64.so.2"; do
+      wl=; case "$p" in -d*) wl=-l:libc.so.6 ;; esac
+      moonrun $p -o "$ho/.wk" test/cc/got/weakmain.c "$ho/.wk.o" $wl > "$ho/.wk.log" 2>&1 \
+        || { cat "$ho/.wk.log" >&2; fail "weak: $k -O$o's object did not link $p"; }
+      wkrun "$k -O$o's object, linked $p"
+    done
+  done
+done
+# a -pie program that asks nothing of libc still has its data's addresses slid
+printf 'int z = 42; int *volatile p = &z;\nint main(void) { return *p; }\n' > "$ho/.wk.c"
+moonrun -pie -o "$ho/.wk" "$ho/.wk.c" > /dev/null 2>&1 || fail "mooncc -pie with an address in its data"
+wkrun "a -pie program's address in data, no libc asked for"
 # ..musl's loader is its libc, and its start takes glibc's leading arguments
 if [ -e /lib/ld-musl-x86_64.so.1 ]; then
   moonrun -dynamic-linker /lib/ld-musl-x86_64.so.1 -o "$ho/.dynmu" "$ho/.dyn.c" -l:libc.so > /dev/null 2>&1 || fail "mooncc -dynamic-linker musl"

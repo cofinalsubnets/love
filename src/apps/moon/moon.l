@@ -1493,15 +1493,15 @@
                     (elf-flat (cc-objbytes src (rtflags tgt os vb is ds))))])
    ; every member compiled, ready to index -- our own sources reaching only our own headers.
    (rtmems home tgt os vb) (map (rtmem1 tgt os vb) (rtplan home tgt os vb))
-   (rtpull srcs tgt os nostd vb bare rtd)
+   (rtpull srcs tgt os nostd vb bare rtd pie)
     (: mach (hf tgt 'em)
        ; crt0's __love_start is weak, so a runtime in reach owes its own outright when the set owes
        ; the runtime anything or lays a constructor: nothing else pulls it. a set that owes nothing
        ; runs crt0's tail alone. a bare link has no crt0 to call it. a thread template owes it
-       ; regardless, for the first thread's copy. a set with a strong one of its own (a board's startup) owes none
+       ; regardless, for the first thread's copy, and a pie for the slide of its data's addresses. a set with a strong one of its own (a board's startup) owes none
        lg (ldledger srcs mach) dt <lg
        home (!nostd && mhome ())
-       owed (!(lg 3 "__love_start") && (lg 2 || (two? <>lg || lg 4) && !bare && !nostd && (string? home || vb))
+       owed (!(lg 3 "__love_start") && (lg 2 || (two? <>lg || lg 4 || pie) && !bare && !nostd && (string? home || vb))
              ? ("__love_start" . <>lg) <>lg)
        ; -nostdlib: no runtime, so an owed nom is undefined
        _ (nostd && two? owed && undie owed)
@@ -1675,7 +1675,7 @@
        ; line named is what the link meant, and the implicit one is the fallback.
        lib (all + arload all ars tgt)
        ; a shared object pulls no runtime: what it owes it imports, from the -l libraries
-       set (so || dx ? lib (lib + rtpull lib tgt os nostd vb (arm? || av) (t 'rtd)))
+       set (so || dx ? lib (lib + rtpull lib tgt os nostd vb (arm? || av) (t 'rtd) pie))
        prod "love \(<(usplit 43 love-version))"
        ; an image past its chip's room is the program's refusal, not an internal one
        ps (? av (trap (_ \ ldbare32 tgt runs set () relo gc) 0
