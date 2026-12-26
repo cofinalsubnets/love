@@ -147,6 +147,16 @@
     (7 = (ustw (us3 1 2) 1))
     (9 = (usadd 4 @ h (h (h 1))))))                      ; value position: the partial reverts
 
+; --- a repeated parameter binds its last argument, saturated or curried, inlined or not ---
+(: rp-k (cap [(\ a a a)]) rp-c {} (rp-b x) (pin rp-c 'n (peep rp-c 'n 0 + 1), x)
+   (test
+    (1 = ((\ a a a) 0 1) = (((\ a a a) 0) 1) = (rp-k 0 1) = ((rp-k 0) 1))
+    (2 = ((\ a b a a) 0 1 2) = (((\ a b a a) 0 1) 2))
+    (1 = (: (f a a) a (f 0 1)))
+    (1 = ((\ a a (\ b a)) 0 1 2))
+    (6 = ((\ a a a) (cap '(5)) (cap '(6))))
+    (4 = ((\ a a a) (rp-b 3) (rp-b 4)) && 2 = rp-c 'n)))  ; the shadowed argument still runs
+
 ; --- a body-position `:` splices into its parent's frame, unless a name collides or is captured ---
 (: (lf-h n) (n = 0 ? 4 (lf-h (n - 1)))           ; recursive: cprop neither folds nor inlines it
    (test
