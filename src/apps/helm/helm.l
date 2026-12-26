@@ -24,11 +24,19 @@ usage: helm [-c CONF] [-s SOCK] [-q]     supervise (pid 1 lays the machine first
    (hdown c)  (see c @ ch (ch == -1 ? 0 (putc ch, flush out, hdown c)))
    (hup c)    (see in @ ch (ch == -1 ? (seal c 1)
                               (put c ch, ch == 10 ? (flush c) 0, hup c)))
+   ; plain words are a call: `status` is (status 0), `stop clock` (stop 'clock), `logs 5`
+   ; (logs 5). anything else goes up as it is typed
+   (hplain? w) (0 < #w && all (c \ 96 < c && c < 123 || c = 45) w)
+   (hdigits? w) (0 < #w && all (c \ 47 < c && c < 58) w)
+   (hword? w) (0 < #w && all (c \ 96 < c && c < 123 || 47 < c && c < 58 || c = 45 || c = 95) w)
+   (hctl-line as)
+    (? !(hplain? <as && all hword? >as) (hargv-line as)
+       ("(" + <as + (two? >as ? (foldl (a \ w \ a + (hdigits? w ? " " " '") + w) "" >as) " 0") + ")"))
    (helm-ctl sock as)
     (connect ['unix sock] @ c
        (? !(lit? c) (say err ("helm: no moor at " + sock + "\n"), 1)
           (two? as)
-            (say c (hargv-line as + "\n"), flush c, seal c 1, hdown c, close c, 0)
+            (say c (hctl-line as + "\n"), flush c, seal c 1, hdown c, close c, 0)
           (twirl (_ \ (hdown c)) 0 @ t
              (hup c, catch t, close c, 0))))
 
@@ -105,12 +113,44 @@ usage: helm [-c CONF] [-s SOCK] [-q]     supervise (pid 1 lays the machine first
            hunderlay "/usr/bin",
            1)))
 
+   ; --- pid 1's end: the machine goes down with it ------------------------------
+   ; ctrl-alt-del is linux's own restart, unsynced, until 0 here makes it a SIGINT to pid 1
+   (hcad _)
+    (: f "/proc/sys/kernel/ctrl-alt-del"
+       (? (getpid 0 != 1 || atom? (stat f)) 0 (uwrite f "0\n")))
+   ; what still runs beside pid 1: a kernel thread's cmdline is empty, and a zombie's
+   (hothers _)
+    (filter (p \ hdigits? p && p != "1" && (uread ("/proc/" + p + "/cmdline") @ [1 s] (0 < #s) 0))
+            (readdir "/proc" @ (l && two? l) l ()))
+   ; a signal to all but us, and up to ms for them to go
+   (hsweep s ms) (atom? (hothers 0) ? 1 (still -1 s, huntil (_ \ atom? (hothers 0)) ms))
+   ; the mounts on a disk or over one, the newest first; memory's own have nothing to write
+   (hmounts text)
+    (foldl (a \ l \ words l @ (_ . t . k . _)
+              (t = "/" || elem k ["proc" "sysfs" "devtmpfs" "devpts" "tmpfs" "rootfs"] ? a (t . a)) a)
+           [] (lines text))
+   ; this mount alone read-only (1 ro, 32 remount, 4096 bind), never the fs under it: a
+   ; container's pid 1 may hold the host's
+   (hread-only t) (mountf "none" t "" 4129)
+   ; off the tree, or read-only when something holds it
+   (hunmount t)
+    (umountf t 0 @ r
+       (nom? r ? (hnote ("umount " + t + " -> " + string r + ", read-only instead"),
+                  hread-only t) 0))
+   ; how is reboot(2)'s, 0 a restart, 1 off. answers only when the kernel refuses
+   (hmachine how)
+    (hnote (how == 1 ? "powering off" "restarting the machine"),
+     hsweep sig-term 2000, hsweep sig-kill 1000,
+     sync 0,
+     each (uread "/proc/self/mounts" @ [1 s] (hmounts s) []) hunmount,
+     hread-only "/",
+     sync 0,
+     (cite 'posix 'reboot) how @ r
+       (hnote ("the kernel refused: " + show r), r))
+
    ; --- helm run --------------------------------------------------------------
    ; the splice first: the moor evaluates in the session's book, so helm's vocabulary
    ; must be that book for (status 0) to mean anything at a prompt
-   ; the root gave up: as pid 1 there is no one to tell, so the machine restarts, synced
-   (hgaveup-pid1 _)
-    (getpid 0 @ me (me == 1 ? (hnote "pid 1 -- restarting the machine", sync 0, reboot 0) 0))
    (helm-run conf sock quiet)
     (cite 'helm ? (borrow 'helm), hput 'conf conf, hput 'quiet quiet, helm-pid1 0,
      (: r  (hconf conf)
@@ -122,9 +162,10 @@ usage: helm [-c CONF] [-s SOCK] [-q]     supervise (pid 1 lays the machine first
         hput 'sig sig,
         string? sock ? (twirl (_ \ (helm-moor sock)) 0) 0,
         hnote ("up with " + show (tablet? root ? #(hall root) 0) + " nodes"),
+        hcad 0,
         tablet? root ? (hstart-node root) 0,
         hloop sig @ code
-          (code == 1 ? (hgaveup-pid1 0) 0, code))))
+          (getpid 0 == 1 ? (hmachine (hcell 'how 0)) 0, code))))
 
    ; --- the command line ------------------------------------------------------
    ; the flags in ws into t, answering the words behind them; walked ahead of the verb and

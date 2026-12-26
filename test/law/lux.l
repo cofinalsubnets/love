@@ -147,6 +147,24 @@
       (wstagof (wsdofloat s2 10 '(1700 100 200 100)) 10 = 1)
       (wssink f 10 = wsfocw (shiftwin s2 10 2) 10)))                             ; sinking keeps the new home
 
+; --- a float keeps to its tag's screen, whatever moves the tag ---
+(: r1 '(0 0 1000 800) r2 '(1000 0 1000 800) r3 '(1000 0 640 480)
+   s2 (wsrescreen (admit (sheaf '(1 2 3)) 10) [r1 r2])
+   f (wsdofloat (admit (wsview s2 2) 20) 20 '(1200 100 300 200))
+   (at s) (wsrect s 20)
+   (test
+      (at (wsgreedy f 1) = '(200 100 300 200)) (at (wsgreedy (wsgreedy f 1) 2) = '(1200 100 300 200))   ; swapped over and back
+      (at (wsgreedy f 3) = '(1200 100 300 200))                                  ; hidden, nothing moves
+      (at (wsview (wsview (wsview f 1) 3) 2) = '(1200 100 300 200))              ; still on its own screen
+      (at (wsview (wsview (wsview f 3) 1) 2) = '(200 100 300 200))               ; hidden, then shown on the other
+      (at (wsrescreen f [r1]) = '(200 100 300 200)) (wssane? (wsrescreen f [r1]))   ; its monitor unplugged
+      (at (wsrescreen (wsdofloat f 20 '(1800 700 180 90)) [r1 r3]) = '(1460 390 180 90))   ; a smaller one slides it inside
+      (at (wsrescreen (wsdofloat f 20 r2) [r1 r3]) = r3) (at (wsgreedy (wsdofloat f 20 r2) 1) = r1)   ; fullscreen stays so
+      (at (shiftwin f 20 1) = '(200 100 300 200)) (at (shiftwin f 20 3) = '(1200 100 300 200))   ; sent to a tag on view, to a hidden one
+      (at (wsgreedy (wsdofloat f 20 '(1900 700 400 300)) 3) = '(1900 700 400 300))
+      (at (wsview (wsgreedy (wsdofloat f 20 '(1900 700 400 300)) 3) 2) = '(1900 700 400 300))   ; off the edge by hand, left there
+      (at (wsrescreen f [r1 r2]) = at f)))
+
 ; --- the seeded fuzz: the whole op vocabulary, 200 steps, invariant per step ---
 (: r99 '(20 20 200 100) rA '(0 0 1 1) rB '(1 0 1 1)
    (fzop k w s) (k @
@@ -158,11 +176,13 @@
     9 (wsgreedy s (1 + (w % 3)))
     10 (wsrescreen s (take (1 + (w % 2)) [rA rB]))
     (wsfoc s @ fw (fw ? (wsfloating? s fw ? (wssink s fw) (wsdofloat s fw r99)) s)))
+   ; after a move of the screens every float on view meets its own
+   (home? k s) (!(6 < k && k < 11) || all (p \ all (fp \ wsmeets? <>fp <>p) (wsvisflof s <p)) (filter (p \ two? <>p) (wsvis s)))
    (fz i st s)
     (i < 1 ? s
        (: r1 (random st 12) r2 (random >r1 40)
           s2 (fzop <r1 (1 + <r2) s)
-          (wssane? s2 ? (fz (i - 1) >r2 s2) ['broke <r1 (1 + <r2)])))
+          (wssane? s2 && home? <r1 s2 ? (fz (i - 1) >r2 s2) ['broke <r1 (1 + <r2)])))
    sF (fz 200 (wheel 7) (sheaf '(1 2 3)))
    (test (wssane? sF) (all (w \ wsknown? sF (wstagof sF w)) (wswins sF))              ; every window has a real tag
          (wsvisible? sF (wscur sF)) (all (t \ wsknown? sF t) (wsvistags sF))
@@ -359,12 +379,8 @@
    (test (strut-shrink l st 1600 600 = '(0 0 800 580)) (strut-shrink r st 1600 600 = r)
          (strut-shrink r (strut-parse '(0 0 0 20)) 1600 600 = '(800 0 800 580))))   ; a plain strut: the whole edge
 
-(: _ (pin ewst 'struts [[77 (strut-parse '(0 0 30 0))] [88 (strut-parse '(40 0 0 0))]]) _ (pin ewst 'avoid 1)
-   r1 (ewmh-rect (rct 0 0 800 600) 800 600)
-   _ (ewmh-toggle ()) r2 (ewmh-rect (rct 0 0 800 600) 800 600)                   ; ToggleStruts: the full screen again
-   _ (ewmh-toggle ()) _ (ewmh-untrack 88) r3 (ewmh-rect (rct 0 0 800 600) 800 600)
-   (pin ewst 'struts (),
-    (test (r1 = '(40 30 760 570)) (r2 = '(0 0 800 600)) (r3 = '(0 30 800 570)))))
+(: sts [[77 (strut-parse '(0 0 30 0))] [88 (strut-parse '(40 0 0 0))]] r (rct 0 0 800 600)
+   (test (strut-rect sts r r = '(40 30 760 570)) (strut-rect () r r = r) (strut-rect (take 1 sts) r r = '(0 30 800 570))))
 
 ; --- the property/window encodings, byte-exact into a jug ---
 (: j (jug 0) _ (x-chprop32 j 5 6 7 '(9 10)) b (slurp j)
@@ -509,13 +525,26 @@
            (b 20 = 94) (b 24 = 42) (b 36 = 68)                                   ; CreateGlyphCursor, cid, glyph 68
            (b 52 = 46) (b 60 = 2) (b 68 = 0) (b 69 = 64) (b 72 = 42)))           ; CloseFont; cwa mask 0x4000, value cid
 
+; --- the reply wait: an error from a request that is never answered (ConfigureWindow, 12) and an
+; event are queued in order, and the reply is still the one waited for; GetProperty's own error (20) ends it ---
+(: (pk l) (l + map (_ \ 0) ^(32 - #l))
+   j (tap (pk '(0 3 0 0 0 0 0 0 0 0 12) + pk '(19 0 7) + pk '(1 32 9) + pk '(0 3 0 0 0 0 0 0 0 0 20)))
+   a (x-reply j) q (peep evq j ()) b (x-reply j) _ (pull evq j 0)
+   (test ('(1 32 9) = take 3 a) ('(0 19) = map cap q) (12 = <q 10) (<b = 0 && b 10 = 20)))
+
 ; --- minimize's targeted restore (a taskbar activate) ---
 (: z3 (zfrom '(10 20 30)) r (rct 0 0 800 600)
    M (lay-msg (minimize (resizable-tall 1 0.02 0.5)) '(minimize-window 20) z3)
    (test
       (#<(lay-tile M r z3) = 2)
       (#<(lay-tile (lay-msg M '(restore-window 20) z3) r z3) = 3)
-      !(lay-msg M '(restore-window 30) z3)))
+      !(lay-msg M '(restore-window 30) z3)
+      ; a second minimize of one window is still one, so one restore is enough
+      (: M2 (lay-msg M '(minimize-window 20) z3)
+         ('(20) = lay-mins M2 && () = lay-mins (lay-msg M2 '(restore-window 20) z3)))
+      ; the minimized are read through every wrap, wherever minimize sits, and are none without it
+      ('(20) = lay-mins (smart-borders (toggle-full (mirror (choice [M (minimize M)])))))
+      (() = lay-mins (smart-borders (choice [(resizable-tall 1 0.02 0.5)])))))
 
 ; --- bsp: the wharf plan as a layout. row and plan stay in step, placements sit inside the
 ; rect without overlap, and the messages move the focus's split ---

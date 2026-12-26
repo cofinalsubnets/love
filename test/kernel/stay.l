@@ -7,7 +7,7 @@
 (: (feed p) (open p "r" @ q (port? q ? (load q, close q) (scare 'no-corpus-member p))))
 (each ["test/00-init.l" "src/inle/uefi/menu.l"] feed)
 
-; --- boot.l as rows: the defaults, the shell row last, what is not an entry passed over
+; --- boot.l as rows: the defaults, what is not an entry passed over
 (: c (bm-conf """(timeout 3) (default 1) ; a note
                  (entry "arch" "/vmlinuz.efi" "rw" "/initrd.img")
                  (entry "hello" "/hello.efi")
@@ -17,30 +17,19 @@
    far (bm-conf """(default 4) (entry "a" "/a.efi")""")
    (test
       (c 'timeout = 3) (c 'default = 1)
-      (c 'rows = [["arch" "/vmlinuz.efi" "rw" "/initrd.img"] ["hello" "/hello.efi" "" ()] bm-shell])
-      (e 'rows = [bm-shell]) (e 'timeout = 5) (e 'default = 0)
-      (torn 'timeout = 2) (torn 'rows = [bm-shell])         ; a torn form ends the read
+      (c 'rows = [["arch" "/vmlinuz.efi" "rw" "/initrd.img"] ["hello" "/hello.efi" "" ()]])
+      (nil? (e 'rows)) (e 'timeout = 5) (e 'default = 0)
+      (torn 'timeout = 2) (nil? (torn 'rows))         ; a torn form ends the read
       (far 'default = 0)))                                  ; a default past the rows is the first
 
-; --- the heading and the shell row's name are boot.l's to say
-(: c (bm-conf """(title "hearts boot") (shell "inle") (entry "linux" "/bzImage")""")
-   d (bm-conf """(title 7) (shell ()) (entry "a" "/a.efi")""")
+; --- the heading is boot.l's to say; a form the menu does not know is passed over
+(: c (bm-conf """(title "hearts boot") (shell "inle") (saver "pom") (run "lush" "lush") (entry "linux" "/bzImage")""")
+   d (bm-conf """(title 7) (entry "a" "/a.efi")""")
    (test
-      (c 'rows = [["linux" "/bzImage" "" ()] ["inle" () ["pier" "--here"] ()]])
+      (c 'rows = [["linux" "/bzImage" "" ()]])
       (0 <= findsub (bm-show c (bm-new c "") 40 12) "hearts boot")
-      (d 'title = "love boot") (d 'rows = [["a" "/a.efi" "" ()] bm-shell])
+      (d 'title = "love boot") (d 'rows = [["a" "/a.efi" "" ()]])
       (0 <= findsub (bm-show d (bm-new d "") 40 12) "love boot")))
-
-; --- a saver behind the menu: a known one taken, its frame the whole canvas with the box on it
-(: c (bm-conf """(saver "pom") (title "hearts boot") (entry "arch" "/a.efi")""")
-   st (bm-new c "")
-   f (bm-show c st 60 20)
-   (test (c 'saver = "pom") (nil? (bm-conf """(saver "nope")""" 'saver))
-         (nil? (bm-conf """(entry "a" "/a.efi")""" 'saver))
-         (0 <= findsub f "hearts boot") (0 <= findsub f "1  arch") (0 <= findsub f "2  love")
-         (st 'sv 'r = 20) (st 'sv 'c = 60)
-         (1 = bm-due st) (0 = bm-due st)                 ; a step taken, the next not yet due
-         (bm-show c st 50 14 @ _ (st 'sv 'c = 50))))
 
 ; --- the keys: arrows wrap, a key stops the timeout, e edits a line, enter or a digit picks
 (: c (bm-conf """(timeout 3) (default 1) (entry "arch" "/vmlinuz.efi" "rw" "/initrd.img")
@@ -49,12 +38,9 @@
    st (bm-new c "")
    _ (test (st 'cur = 1) (0 < bm-left st <= 3))
    _ (bm-step c st -9)
-   _ (test (st 'cur = 2) (nil? (st 'until)))
-   _ (bm-step c st -9)
-   _ (test (st 'cur = 0))
+   _ (test (st 'cur = 0) (nil? (st 'until)))
    _ (bm-step c st -8)
-   _ (bm-step c st 101)
-   _ (test (st 'cur = 2) (nil? (st 'edit)))             ; the shell has no line to edit
+   _ (test (st 'cur = 1))
    _ (bm-step c st 106)
    _ (bm-step c st 101)
    _ (test (st 'cur = 0) (st 'edit = "rw"))
@@ -132,11 +118,13 @@
    st (bm-new c "arch returned 7")
    f (bm-show c st 40 12)
    (lines f) #(filter (b \ b = 10) (map f ^#f))
-   _ (test (0 <= findsub f "1  arch") (0 <= findsub f (sgr 7 " 2  hello ")) (0 <= findsub f "3  love")
+   _ (test (0 <= findsub f "1  arch") (0 <= findsub f (sgr 7 " 2  hello ")) (0 > findsub f "love shell")
            (0 <= findsub f "arch returned 7") (0 <= findsub f "hello in 3s")
-           (lines f = 8) (lines (bm-show c st 40 4) = 3))
+           (lines f = 7) (lines (bm-show c st 40 4) = 3))
    _ (bm-step c st 101)
-   (test (0 <= findsub (bm-show c st 40 12) "editing hello:")))
+   _ (test (0 <= findsub (bm-show c st 40 12) "editing hello:"))
+   _ (bm-step c st 27)
+   (test (0 <= findsub (bm-show c st 80 12) "F6 love shell")))
 
 ; --- the boot words through doors of the law's own; no boot.l is the shell alone
 (: log {}
@@ -158,26 +146,23 @@
    _ (pin log 'sh 0)
    _ (bm-main (pin d 'read (_ \ ())))
    _ (test (log 'sh = ["pier" "--here"]))
-   ; a run row: its words to the console's door, no line to edit
-   r (bm-conf """(run "lush" "lush") (run "sh -c" "lush" "-c" "true") (run "x") (run "y" 7) (entry "a" "/a.efi")""")
-   lush (r 'rows 0)
-   st (bm-new r "")
-   _ (test (r 'rows = [["lush" () ["lush"] ()] ["sh -c" () ["lush" "-c" "true"] ()] ["a" "/a.efi" "" ()] bm-shell]))
-   _ (bm-step r st 101)
-   _ (test (nil? (st 'edit)))
-   _ (bm-step r st 49)
-   _ (test (st 'pick = [lush ["lush"]]))
+   ; F6 is the shell, from the rows or from a line in hand
+   st (bm-new c "")
+   _ (bm-step c st -17)
+   _ (test (st 'pick = [bm-shell ["pier" "--here"]]) (nil? (st 'until)))
    _ (pin log 'sh 0)
-   _ (test (bm-boot d (st 'pick) = "") (log 'sh = ["lush"]))
+   _ (test (bm-boot d (st 'pick) = "") (log 'sh = ["pier" "--here"]))
+   s2 (bm-new c "")
+   _ (bm-step c s2 101, bm-step c s2 -17)
+   _ (test (s2 'pick = [bm-shell ["pier" "--here"]]))
    ; boot's words find a row: a digit, a title, a start one title alone has
+   r (bm-conf """(entry "lush" "/l.efi") (entry "sh -c" "/s.efi") (entry "a" "/a.efi") (entry "lint" "/i.efi")""")
    _ (test (bm-find r ["2"] = r 'rows 1) (bm-find r ["sh" "-c"] = r 'rows 1) (bm-find r ["a"] = r 'rows 2)
-           (bm-find r ["lu"] = lush) (bm-find r ["love"] = bm-shell)
+           (bm-find r ["lu"] = r 'rows 0) (nil? (bm-find r ["love"]))
            (nil? (bm-find r ["l"])) (nil? (bm-find r ["9"])) (nil? (bm-find r ["02"]))
            (nil? (bm-find r ["zz"])) (nil? (bm-find r ())))
    ; the verb boot, enlisted by the menu, answers to its name; with words it boots that row
-   _ (pin d 'read (p \ p = "/boot.l" ? """(run "lush" "lush") (entry "a" "/a.efi" "x")"""))
-   _ (pin log 'sh 0)
-   _ (test (bm-verb d ["lush"] = 0) (log 'sh = ["lush"]))
+   _ (pin d 'read (p \ p = "/boot.l" ? """(entry "b" "/b.efi") (entry "a" "/a.efi" "x")"""))
    _ (pin log 'b ())
    _ (test (bm-verb d ["2"] = 1) (log 'b = ["/a.efi" "x" ()]))   ; the boot came back: -2
    _ (test (bm-verb d ["zz"] = 1))
@@ -189,7 +174,7 @@
    c (bm-conf b)
    d (bm-doors ())
    (test (string? b) (nil? (efi-read "/no-such"))
-         (#(c 'rows) = 3) (c 'default = 1)
+         (#(c 'rows) = 2) (c 'default = 1)
          (bm-boot d [(c 'rows 0) "one two"] = "efihello returned 42")
          (bm-boot d [(c 'rows 1) "three"] = "efihello, a ramdisk returned 42")
          (bm-boot d [["gone" "/gone.efi" "" ()] ""] @ m (0 <= findsub m "/gone.efi" && findsub m "returned" < 0))))

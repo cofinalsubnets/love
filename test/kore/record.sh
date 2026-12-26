@@ -13,6 +13,10 @@ both "paste -d"    paste -d: "$rt/p1" "$rt/p3"
 both "paste -d2"   paste -d':|' "$rt/p1" "$rt/p2" "$rt/p3"
 both "paste -s"    paste -s "$rt/p1" "$rt/p2"
 both "paste -s -d" paste -s -d, "$rt/p1" "$rt/p3"
+both "paste -sd,"  paste -sd, "$rt/p1" "$rt/p3"
+both "paste -sd ," paste -sd , "$rt/p1" "$rt/p3"
+both "paste -d ''" paste -d '' "$rt/p1" "$rt/p3"
+both "paste --serial" paste --serial --delimiters=, "$rt/p1" "$rt/p3"
 printf 'apple\nbanana\ncherry\n' > "$rt/c1"; printf 'banana\ndate\n' > "$rt/c2"
 for fl in '' -1 -2 -3 -12 -13 -23 -123; do
   # shellcheck disable=SC2086
@@ -53,7 +57,9 @@ printf '\0\1\7\10\11\12\13\14\15\134\177\377abc' > "$rt/oesc"
 : > "$rt/oempty"
 for f in o1 odup oesc oempty; do
   for fl in '' -c -b -x -a -d -s -i -tx1 -tx4 -to1 -to4 -tu1 -tu4 -td1 -td4 -tc -ta \
-            -Ad -Ax -An '-v -c' '-N 5 -c' '-j 3 -c' '-j 3 -N 4 -c'; do
+            -Ad -Ax -An '-v -c' '-N 5 -c' '-j 3 -c' '-j 3 -N 4 -c' \
+            -tx -to -td -tu -tx8 -to8 -tu8 -td8 -l -tdS -tuCxL -cx -vb -vtx1 -tx1z -tx1zc '-tx1 -tx4' \
+            '-c -to8 -td2z' '-An -c -tx1' '-Ax -tx1z -tx8z' '-Ad -tu1 -a -td4z' '-N 5 -tx2z -c'; do
     # shellcheck disable=SC2086
     both "od $fl $f" od $fl "$rt/$f"
   done

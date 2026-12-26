@@ -1,7 +1,7 @@
 ; src/apps/lux/ewmh.l -- EWMH + docks, so taskbars, pagers and fullscreen work:
 ;   * a support window advertising _net_supporting_wm_check + _net_wm_name;
 ;   * root properties a pager reads, re-published by ewmh-sync when the sheaf changes;
-;   * struts: a dock's _net_wm_strut_partial shrinks the tiling rect; ewmh-toggle flips it.
+;   * struts: a dock's _net_wm_strut_partial shrinks the tiling rect.
 ; the strut arithmetic and encodings are pure; ewst is the one mutable cell. a body-less
 ; `:` in the module lux.
 (module 'lux
@@ -21,21 +21,16 @@
        y2 (xs? (st 10) (st 11) ? (mn2 (ry r + rh r) (shp - st 3)) (ry r + rh r))
        (rct x1 y1 (mx2 0 (x2 - x1)) (mx2 0 (y2 - y1))))
 
-   ; --- the EWMH state: one tablet ---
-   ewst {'avoid 1 'struts () 'last ()}
+   (strut-rect sts r root) (foldl (r \ p \ strut-shrink r <>p (root 2) (root 3)) r sts)   ; r less each strut that reaches it, sts ((w strut)..)
+
+   ; --- what the wire half keeps: the atoms, the support window, what was last published ---
+   ewst {'last ()}
    (ewmh-atom nm) (peep (peep ewst 'atoms (tablet 1)) nm 0)
-   (ewmh-rect scrn swp shp)                                                      ; a screen's tiling rect: minus the struts reaching it (when avoiding)
-    (? !(peep ewst 'avoid 0) scrn
-       (foldl (r \ p \ strut-shrink r <>p swp shp) scrn (ewst 'struts)))
-   (ewmh-toggle u) (pin ewst 'avoid !(ewst 'avoid))
    (ewmh-names tags) (foldl (a \ t \ a + show t + string 0) "" tags)            ; _net_desktop_names: NUL-terminated utf8 strings
    (ewmh-per tags vals) (foldl (a \ t \ a + vals) () tags)                       ; one row of vals per desktop
-   (ewmh-track s win)                                                            ; read the window's strut; () if it has none
-    (: vals (x-getprop-atoms s win (ewmh-atom "_NET_WM_STRUT_PARTIAL"))
-       vals' (two? vals ? vals (x-getprop-atoms s win (ewmh-atom "_NET_WM_STRUT")))
-       st (strut-parse vals')
-       (st ? (pin ewst 'struts ([win st] . filter (p \ <p != win) (ewst 'struts)), st)))
-   (ewmh-untrack win) (pin ewst 'struts (filter (p \ <p != win) (ewst 'struts)))
+   (ewmh-strut s win)                                                            ; a window's strut, or ()
+    (x-getprop-atoms s win (ewmh-atom "_NET_WM_STRUT_PARTIAL") @ v
+       (strut-parse (two? v ? v (x-getprop-atoms s win (ewmh-atom "_NET_WM_STRUT")))))
 
    ; --- CreateWindow (opcode 1): the 1x1 InputOnly support window at (-1,-1) ---
    (x-mkwin s wid parent)
@@ -58,7 +53,7 @@
    ; --- init: intern the vocabulary, hoist the support window, write the root ---
    ewmh-atoms '("_NET_SUPPORTED" "_NET_SUPPORTING_WM_CHECK" "_NET_WM_NAME" "_NET_CLIENT_LIST"
                  "_NET_CLIENT_LIST_STACKING" "_NET_ACTIVE_WINDOW" "_NET_CURRENT_DESKTOP" "_NET_NUMBER_OF_DESKTOPS" "_NET_WM_DESKTOP"
-                 "_NET_WM_STATE" "_NET_WM_STATE_FULLSCREEN" "_NET_WM_STATE_MODAL"
+                 "_NET_WM_STATE" "_NET_WM_STATE_FULLSCREEN" "_NET_WM_STATE_MODAL" "_NET_WM_STATE_HIDDEN"
                  "_NET_WM_STATE_MAXIMIZED_VERT" "_NET_WM_STATE_MAXIMIZED_HORZ" "_NET_CLOSE_WINDOW"
                  "_NET_WM_STRUT" "_NET_WM_STRUT_PARTIAL" "_NET_WM_WINDOW_TYPE"
                  "_NET_DESKTOP_GEOMETRY" "_NET_DESKTOP_VIEWPORT" "_NET_WORKAREA" "_NET_DESKTOP_NAMES"
@@ -81,11 +76,11 @@
         x-chprop8 s root (a "_NET_DESKTOP_NAMES") utf8 (ewmh-names tags),
         x-flush s))
 
-   ; --- sync: publish the sheaf when it changed; scrn is the root rect ---
-   (ewmh-sync s sh scrn)
+   ; --- sync: publish the sheaf when it changed; act the active window or (), scrn the root rect,
+   ;     wa the part of it tiles may use ---
+   (ewmh-sync s sh act scrn wa)
     (: wins (wswins sh) cur (wscur sh - 1)
-       foc (wsfoc sh ? (wsfoc sh) 0)                                             ; wsfoc names a focused float too
-       wa (ewmh-rect scrn (scrn 2) (scrn 3))
+       foc (act ? act 0)
        key [cur foc wins scrn wa]
        (key = ewst 'last ? 0
           (: _ (pin ewst 'last key) root (peep ewst 'root 0) tags (map cap (wsboard sh))

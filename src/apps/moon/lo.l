@@ -1095,7 +1095,7 @@
    ; an lvalue at an a-aligned address: a struct short of it keeps a on its type, the rest ride 'u
    (loal g av ty off a)
     (? !(mal? g && a < salk g (stru? ty || arr? ty ? (tal g ty) (tsz g ty)) || lovfu? g ty a) ['a av ty off]
-       (stru? ty) ['a av [<ty <>ty a] off]
+       (stru? ty) ['a av ([<ty <>ty a] + drop 3 ty) off]
        ['u av ty off a])
    ; ..arm's vldr and vstr fault short of a word: a float there goes by words through a frame temp
    (lovfu? g ty a) (t32vfp? g && lofl? ty && a < 4)
@@ -1193,6 +1193,12 @@
           (['a [_ b _] ty off] && stru? ty)
            (v @ ([vt r fs] && stru? vt && tsz g vt = tsz g ty)
                  (lomk g @ t (loesc g b, [(fs + locopya g r b off (tsz g ty) (min (tal g vt) (tal g ty)) + [['lea t b off]]) [ty t ()]]))
+                 ; a padded atomic from the plain struct: its bytes, then zeros
+                 ([vt r fs] && atpad? ty && stru? vt && <>vt = <>ty)
+                 (: n (tsz g vt)
+                    (lomk g @ t (lomk g @ z
+                       (loesc g b, [(fs + locopya g r b off n (min (tal g vt) (tal g ty)) + [['li z 0]]
+                                     + map (k \ ['st1 b (off + n + k) z]) ^(tsz g ty - n) + [['lea t b off]]) [ty t ()]]))))
                 _ (lono g ['store ty]))
           (_ . _ . ty . _) (lono g ['store ty])
           'bad)
@@ -2167,7 +2173,8 @@
        (fx u d fs) ['fix u d fs]
        ; t32's exclusive loops keep strex's status in r4, and mips's sc its own there, named so
        ; the frame saves it; where r4 is in the pool as q4, the loop writes that too
-       (lx u d fs) (fx u (t2c? g && !(abl? g 't2q4) ? ('q4 . d) d) (aa32? g || mp? g ? ('(li r4 0) . fs) fs))
+       ; riscv's narrow loop spends all of r0..r3
+       (lx w u d fs) (fx u (rvnar? g w ? '(r0 r1 r2 r3) t2c? g && !(abl? g 't2q4) ? ('q4 . d) d) (aa32? g || mp? g ? ('(li r4 0) . fs) fs))
        (? (bad? mo) 'bad
           (kind = 'generic) (nolane g "\(nm) is not carried out (its _n form is)")
           (kind = 'fence) (lomk g @ d [(wty g) d (<>mo + (<mo = 0 ? () [(fx () () (afence g))]) + [['li d 0]])])
@@ -2204,7 +2211,7 @@
                                + (<mo = 5 ? [(fx () () (afence g))]))]
                     (kind = 'tas)
                      (: o (lomk g) d (lomk g)
-                        ['int d (<>mo + pf + [['li 'r2 1] ['mov 'r1 p] (lx '(r1 r2) '(r0 r3) (armw g 1 'set))
+                        ['int d (<>mo + pf + [['li 'r2 1] ['mov 'r1 p] (lx 1 '(r1 r2) '(r0 r3) (armw g 1 'set))
                                               ['mov o 'r0] ['zx1 o] ['li z 0] ['cmp o z] ['set 'ne d]])])
                     (kind = 'cas)
                      (lobi1 g env (as 1) @ 'bad 'bad
@@ -2214,7 +2221,7 @@
                              (: t (lomk g) o (lomk g) d (lomk g) ok (nlab g ".casok")
                                 ['int d (<>mo + pf + ef + df +
                                          [[(uldop w) t ep 0] ['mov 'r0 t]] + aexp g w + [['mov 'r1 p] ['mov 'r2 dv]
-                                          (lx '(r0 r1 r2) '(r0 r2 r3) (acas g w))
+                                          (lx w '(r0 r1 r2) '(r0 r2 r3) (acas g w))
                                           ['mov o 'r0] ['mov d 'r2] ['li z 0] ['cmp d z] ['br 'ne ok]
                                           [(stw w) ep 0 o] ['label ok]])])))
                     (lobi1 g env (as 1) @
@@ -2223,7 +2230,7 @@
                         (? (kind = 'store) [(wty g) z (<>mo + pf + vf + fa (<mo) + [[(stop g pt) p 0 v]] + (<mo = 5 ? [(fx () () (afence g))]))]
                            (kind = 'rmw)
                             (lomk g @ d
-                               [pt d (<>mo + pf + vf + [['mov 'r1 p] ['mov 'r2 v] (lx '(r1 r2) '(r0 r3) (armw g w (k 1)))
+                               [pt d (<>mo + pf + vf + [['mov 'r1 p] ['mov 'r2 v] (lx w '(r1 r2) '(r0 r3) (armw g w (k 1)))
                                                         ['mov d (k 2 = 'new ? 'r3 'r0)]] + cvt g pt d)])
                            (elem kind '(vcas bcas))
                             (lobi1 g env (as 2) @ 'bad 'bad
@@ -2231,10 +2238,10 @@
                                 (lomk g @ d
                                    (kind = 'vcas ?
                                       [pt d (pf + vf + nf + [['mov 'r0 v]] + aexp g w + [['mov 'r1 p] ['mov 'r2 nv]
-                                                             (lx '(r0 r1 r2) '(r0 r2 r3) (acas g w)) ['mov d 'r0]]
+                                                             (lx w '(r0 r1 r2) '(r0 r2 r3) (acas g w)) ['mov d 'r0]]
                                                     + cvt g pt d)]
                                       ['int d (pf + vf + nf + [['mov 'r0 v]] + aexp g w + [['mov 'r1 p] ['mov 'r2 nv]
-                                                              (lx '(r0 r1 r2) '(r0 r2 r3) (acas g w)) ['mov d 'r2]])])))
+                                                              (lx w '(r0 r1 r2) '(r0 r2 r3) (acas g w)) ['mov d 'r2]])])))
                            (lono g ['call nm])))))
              (vt . _) (lono g ['atomic vt]))))
    ; cl the call form, fv the callee's (vreg forms) | (); va also lays al, the vector count

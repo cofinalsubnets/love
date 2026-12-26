@@ -167,7 +167,7 @@
     (: _ (tp-take st)
        now (st 'at)
        rs (tp-sort (peep st 'sort 8) (peep st 'inv 0) (st 'rows))
-       hd [("top - " + uclk (now // 1000 % 86400) + " up " + uupsay (uupsecs 0)
+       hd [("top - " + uclk (tz-local (tz-zone 0) (now // 1000) % 86400) + " up " + uupsay (uupsecs 0)
                      + ",  load average: " + uloadav 0)
            ("Tasks: " + tp-tasks rs)
            (tp-cpuline (tp-cpu0 (st 'cpul)) (tp-cpu0 (st 'cpuw)))]

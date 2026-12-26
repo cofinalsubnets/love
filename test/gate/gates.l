@@ -16,7 +16,8 @@
 
    ; a row is [name path ..]. borrow reads a path once, so a file two rows want splices twice
    rows [['lux "src/apps/lux/core.l" "src/apps/lux/layout.l" "src/apps/lux/wire.l" "src/apps/lux/ewmh.l"
-          "src/apps/lux/manage.l" "src/apps/lux/keys.l" "src/apps/lux/config.l" "test/law/lux.l"]
+          "src/apps/lux/manage.l" "src/apps/lux/keys.l" "src/apps/lux/config.l" "src/apps/lux/step.l"
+          "test/law/lux.l" "test/law/luxstep.l"]
          ; LAST, on purpose: harp's module exports `rev` (pattern reverse), and borrow splices it into
          ; the caller's layer, so any later row that reverses a list gets a pattern back, silently.
          ['harp "src/apps/harp/harp.l" "src/apps/harp/play.l" "test/law/harp.l"

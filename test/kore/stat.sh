@@ -2,7 +2,7 @@
 # test/kore/stat.sh -- stat, du, date, id, mktemp, chown
 . "$(dirname "$0")/common.sh"
 
-# our stat's %y is utc only, so gnu is told TZ=UTC too
+# both sides in one zone; the zones themselves are asked further down
 export TZ=UTC
 dt=$ho/.kore-dt
 rm -rf "$dt"; mkdir -p "$dt/a/b" "$dt/c"
@@ -54,6 +54,14 @@ qd=$ho/.kore-q; rm -rf "$qd"; mkdir -p "$qd"   # outside $dt: du walks that tree
 ln -sf "sq'ote" "$qd/lkq"
 i=0
 for n in "$qd"/*; do i=$((i + 1)); both "stat %N q$i" stat -c '%N' "$n"; done
+# the times are the zone's, its offset spelled, before 1970 too
+touch -d '2019-07-04 23:30:00.5' "$dt/zs"; touch -d '1969-12-31 20:15:00' "$dt/zn"
+for z in America/New_York Asia/Kolkata JST-9 EST5 XYZ3:30; do
+  case $z in */*) [ -f "/usr/share/zoneinfo/$z" ] || continue ;; esac
+  for q in zs zn f1; do TZ=$z; both "TZ=$z stat -c %y $q" stat -c '%y|%Y|%z' "$dt/$q"; done
+  both "TZ=$z stat block" stat "$dt/zs"
+done
+TZ=UTC; rm -f "$dt/zs" "$dt/zn"
 # -c adds a newline and reads no escapes; --printf reads them and adds none
 both "stat --printf" stat --printf='a\t%s\n' "$dt/f1"
 korerun stat -c %s "$dt/nope" > /dev/null 2>&1; r=$?
@@ -101,6 +109,13 @@ if [ -r /proc/self/mounts ]; then
       same "df $fl $p"
     done
   done
+  # -P's header, which -h and -i lay over
+  for fl in -P -Pk -PT -Ph -Pi --portability; do
+    # shellcheck disable=SC2086
+    df $fl / > "$g"; korerun df $fl / > "$o"
+    head -1 "$g" > "$g.h"; head -1 "$o" > "$o.h"; cmp -s "$g.h" "$o.h" || fail "kore df $fl's header: $(cat "$o.h")"
+  done
+  rm -f "$g.h" "$o.h"
   # -a: the rows both list; gnu dashes some types without asking statfs, we report zeroes
   df -a 2>/dev/null | awk '{ print $1, $NF }' | LC_ALL=C sort > "$g"
   korerun df -a 2>/dev/null | awk '{ print $1, $NF }' | LC_ALL=C sort > "$o"
@@ -175,6 +190,25 @@ TZ=UTC0 korerun date -d 'no such date' +%s > /dev/null 2>&1; r=$?; [ $r -eq 1 ] 
 # date's own spelling read back, -d glued; a lone weekday is refused
 [ "$(TZ=UTC0 korerun date "-dThu Jan  1 00:00:00 UTC 2026" +%s)" = 1767225600 ] || fail "kore date -dDATE glued"
 TZ=UTC0 korerun date -d thu +%s > /dev/null 2>&1; r=$?; [ $r -eq 1 ] || fail "kore date -d of a weekday alone (rc $r)"
+# ..and in a zone with clock changes: fields are local, days keep the wall clock and hours do
+# not, a skipped time is refused or slid past, a told-twice one is glibc's, a spelled zone wins
+for z in America/New_York Europe/Berlin Asia/Kolkata "EST5EDT,M3.2.0,M11.1.0" "XYZ-3:30" ""; do
+  case $z in */*) [ -f "/usr/share/zoneinfo/$z" ] || continue ;; esac
+  for d in "2026-12-24" "2026-07-04 12:34:56" "Jul 4 2026" "2026-07-04T12:00Z" "2026-07-04 12:00 +0200" "@0" "@0 1 day" \
+           "2026-03-08 02:30" "2026-03-08 02:30 1 month" "2026-03-07 02:30 1 day" "2026-03-09 02:30 1 day ago" \
+           "2026-03-07 12:00 24 hours" "2026-03-07 12:00 1 day" "2026-11-01 01:30" "2026-11-02 01:30 1 day ago" \
+           "2026-10-31 12:00 24 hours" "2026-10-25 02:30" "2026-03-29 02:30" "2026-01-15 12:00 6 months" "00:00 24 hours"; do
+    TZ=$z LC_ALL=C date -d "$d" '+%F %T %z %s' > "$g" 2>/dev/null; gr=$?
+    TZ=$z korerun date -d "$d" '+%F %T %z %s' > "$o" 2>/dev/null; r=$?
+    [ $r -eq $gr ] || fail "kore TZ='$z' date -d '$d' (exit $r, GNU's $gr)"
+    same "TZ='$z' date -d '$d'"
+  done
+  for d in "5 months ago" "6 months" "yesterday"; do
+    [ "$(TZ=$z date -d "$d" '+%F %z')" = "$(TZ=$z korerun date -d "$d" '+%F %z')" ] || fail "kore TZ='$z' date -d '$d'"
+  done
+done
+[ "$(TZ=JST-9 korerun date -d 2026-07-04 -u +%s)" = 1783123200 ] || fail "kore date: a -u after -d"
+TZ=JST-9 korerun touch -d "2026-07-04 12:00" "$ho/.tdd" && [ "$(stat -c %Y "$ho/.tdd")" = 1783134000 ] || fail "kore touch -d in a zone"
 TZ=UTC0 korerun touch -d "2024-01-02 10:30" "$ho/.tdd" && [ "$(stat -c %Y "$ho/.tdd")" = 1704191400 ] || fail "kore touch -d DATE"; rm -f "$ho/.tdd"
 # du's long options, -L, -x, --apparent-size, -0; rows sorted (gnu walks readdir order)
 U=$PWD/$ho/.duf; rm -rf "$U"; mkdir -p "$U/t/a/b" "$U/t/c" "$U/outside"

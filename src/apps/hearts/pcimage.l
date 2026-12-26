@@ -182,13 +182,11 @@
 
    ; --- the boot files -----------------------------------------------------------
    ; a panic reboots, and the pc's loader then boots what it boots by default. the screen is
-   ; the console; the first serial port, where there is one, hears the kernel too. lush is
-   ; inle's shell on the console alone, the inle row pier. love wakes its image by faults it
+   ; the console; the first serial port, where there is one, hears the kernel too. love wakes its image by faults it
    ; takes itself, which linux reports for pid 1 as unhandled: not on the screen
    cmd "rdinit=/bin/helm console=ttyS0,115200 console=tty0 panic=10 sysctl.debug.exception-trace=0"
-   (bootl initrd) ("(timeout 3)\n(default 0)\n(title \"hearts boot\")\n(shell \"inle\")\n"
-                   + "(entry \"hearts linux\" \"/bzImage\" \"" + cmd + "\"" + (initrd ? " \"/root.cpio\"" "") + ")\n"
-                   + "(run \"lush\" \"lush\")\n")
+   (bootl initrd) ("(timeout 3)\n(default 0)\n(title \"hearts boot\")\n"
+                   + "(entry \"hearts linux\" \"/bzImage\" \"" + cmd + "\"" + (initrd ? " \"/root.cpio\"" "") + ")\n")
 
    verb (as 0)
    odir (as 1)
@@ -198,7 +196,7 @@
    stamp (read (opt (verb = "root" ? 3 7) "0"))
    ; the boot files beside their loader, wherever it sits: inle reads them from its own directory
    (boots efi ird kernel) [[efi (rd (as 3))] ["love.elf" (rd (as 4))]
-                                ["love.cmd" "src/inle/uefi/menu.l\n"] ["boot.l" (bootl ird)] ["bzImage" kernel]]
+                                ["love.cmd" "-l src/inle/uefi/menu.l\n"] ["boot.l" (bootl ird)] ["bzImage" kernel]]
    (mkroot _)
     (: love (rd (as 2))
        site (#as > 4 && as 4 != "-" ? (sqfs-tree (as 4) @ ['dir _ ks] ks ()) ())

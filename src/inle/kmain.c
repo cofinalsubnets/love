@@ -119,6 +119,8 @@ static char const src_crewlist[] =
 #include "crewlist.h"
 ;
 
+// the pc's keyboard controller, where the seat has one (x64)
+__attribute__((weak)) void k_kbd_init(void) { }
 // COM1 for a firmware's guest, where the seat has one (x64)
 __attribute__((weak)) void serial_guest(void) { }
 
@@ -140,7 +142,7 @@ void kmain(void) {
  k_cpu_fast();
  // the door's date, else the RTC, reachable once archinit has mapped it
  if (!kboot.date) kboot.date = k_rtc();
- if (!guest) serial_init(); else serial_guest();
+ if (!guest) serial_init(), k_kbd_init(); else serial_guest();
  // only meminit is required: without fbinit or cbinit the kernel runs on serial alone
  if (meminit()) {
   if (fbinit()) cbinit();        // the framebuffer console

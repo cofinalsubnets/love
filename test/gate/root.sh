@@ -36,7 +36,9 @@ W=$HO/.root; rm -rf "$W"; mkdir -p "$W"
 "$m" mkswap                          2>/dev/null && fail "mkswap: no operand must fail"
 head -c 4096 /dev/zero > "$W/small"
 "$m" mkswap "$W/small"               2>/dev/null && fail "mkswap: under 10 pages must fail"
-echo "root: the refusals are statuses (chroot/mount/umount/sync/swap say no and live) ok"
+# an operand alone: a plain reboot on a box helm runs would be obeyed
+"$m" reboot extra                    2>/dev/null && fail "reboot: an operand must be refused"
+echo "root: the refusals are statuses (chroot/mount/umount/sync/reboot/swap say no and live) ok"
 
 # ---------------------------------------------------------------- sync and fifos
 "$m" sync || fail "sync"

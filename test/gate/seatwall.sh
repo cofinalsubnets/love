@@ -27,7 +27,7 @@ echo old > "$d/l/x"
 
 # one boot, from its own cwd: fetches under --origin, and a lift with no --lifts
 (cd "$d/cwd" && INLE_RAM=256 "$node" "$seat" --origin "$d/o" --image "$image" "$wasm" \
-   sh -c 'wget -q -O /tmp/a ../secret; echo climb: $?; wget -q -O /tmp/b ln; echo link: $?; wget -q -O /tmp/c ok.txt && cat /tmp/c; echo planted > /tmp/.profile; echo /tmp/.profile > /proc/lift; sleep 1' \
+   -l test/kernel/ksh.l 'wget -q -O /tmp/a ../secret; echo climb: $?; wget -q -O /tmp/b ln; echo link: $?; wget -q -O /tmp/c ok.txt && cat /tmp/c; echo planted > /tmp/.profile; echo /tmp/.profile > /proc/lift; sleep 1' \
    < /dev/null > "$d/one.log" 2>&1)
 grep -q "climb: 4" "$d/one.log" || { echo "seatwall: a fetch climbed out of --origin by .."; bad=1; }
 grep -q "link: 4" "$d/one.log" || { echo "seatwall: a fetch left --origin through a link"; bad=1; }
@@ -38,7 +38,7 @@ grep -q "refused (no --lifts)" "$d/one.log" || { echo "seatwall: an unasked lift
 
 # and with --lifts: a name already there stays as it was
 INLE_RAM=256 "$node" "$seat" --lifts "$d/l" --image "$image" "$wasm" \
-   sh -c 'echo new > /tmp/x; echo /tmp/x > /proc/lift; sleep 1' < /dev/null > "$d/two.log" 2>&1
+   -l test/kernel/ksh.l 'echo new > /tmp/x; echo /tmp/x > /proc/lift; sleep 1' < /dev/null > "$d/two.log" 2>&1
 grep -q "EEXIST" "$d/two.log" || { echo "seatwall: a lift did not refuse a file already there"; bad=1; }
 [ "$(cat "$d/l/x")" = old ] || { echo "seatwall: a lift wrote over a file already there"; bad=1; }
 

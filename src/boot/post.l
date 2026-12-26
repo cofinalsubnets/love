@@ -1940,7 +1940,7 @@
     (two? l) (: (go l r) (<l @ c (edtail? c && two? >l ? (go >l (c . r)) [>l (c . r)]))
                 p (go l (t 'r))
                 (pins t 'l <p 'r <>p))
-    (two? u) (pins t 'u >u 'l (rev <u) 'r () 'd (revcat l (t 'r) . t 'd))))
+    (two? u) (revcat l (t 'r) . t 'd @ d (pins t 'u >u 'l (rev <u) 'r () 'd d))))
    (edright t) (: r (t 'r) d (t 'd) (?- t
     (two? r && edgc 'on) (edfirst r @ k (pins t 'l (revcat (take k r) (t 'l)) 'r (drop k r)))
     (two? r) (: (go l r) (two? r && edtail? <r ? (go (<r . l) >r) [l r])
@@ -1955,14 +1955,14 @@
     (two? r && edgc 'on) (pin t 'r (drop (edfirst r) r))
     (two? r) (: (go r) (two? r && edtail? <r ? (go >r) r) (pin t 'r (go >r)))
     (two? d) (pins t 'r <d 'd >d)))
-   (edhome t) (pins t 'l () 'r (revcat (t 'l) (t 'r)))
+   (edhome t) (revcat (t 'l) (t 'r) @ r (pins t 'l () 'r r))
    (edend t) (pins t 'l (revcat (t 'r) (t 'l)) 'r ())
    ; the start of the top line, the end of the bottom one
-   (edtop t) (rev (t 'u) @- (edhome t) (au . uu) (pins t 'u () 'l () 'r au 'd (uu + (revcat (t 'l) (t 'r) . t 'd))))
+   (edtop t) (rev (t 'u) @- (edhome t) (au . uu) (uu + (revcat (t 'l) (t 'r) . t 'd) @ d (pins t 'u () 'l () 'r au 'd d)))
    (edbot t) (rev (t 'd) @- (edend t)  (ad . ud) (pins t 'u (ud + (revcat (t 'l) (t 'r) . t 'u)) 'l (rev ad) 'r () 'd ()))
    ; up and down keep the column (in characters), clamped to the line
    (edn l) (foldl (a \ c \ edtail? c ? a (a + 1)) 0 l)
-   (edup t) (t 'u @- t (au . uu) (splitc (\ lz rr (pins t 'u uu 'l lz 'r rr 'd (revcat (t 'l) (t 'r) . t 'd))) () (edn (t 'l)) au))
+   (edup t) (t 'u @- t (au . uu) (revcat (t 'l) (t 'r) . t 'd @ d (splitc (\ lz rr (pins t 'u uu 'l lz 'r rr 'd d)) () (edn (t 'l)) au)))
    (eddown t) (t 'd @- t (ad . ud) (splitc (\ lz rr (pins t 'u (revcat (t 'l) (t 'r) . t 'u) 'l lz 'r rr 'd ud)) () (edn (t 'l)) ad))
    (edput t c) (pin t 'l (c . t 'l))                       ; insert at the cursor
    (ednl t) (pins t 'u (rev (t 'l) . t 'u) 'l ())           ; break the line at the cursor
@@ -2072,7 +2072,8 @@
                 (go "" = "Gi=31;OK" ? (pin edpics 'pics 1) 0, 0))
    (edcsi p) (: c (see p) e (peep arrow c 0)
                (e != 0 ? e
-                  (c @ 49 (see p @ 126 -5  59 (see p, peep modarrow (see p) 0)  0)
+                  (c @ 49 (see p @ 126 -5  59 (see p, peep modarrow (see p) 0)
+                             55 (see p @ 126 -17 0)  0)     ; F6
                        55 (see p, -5)
                        (52 || 56) (see p, -6)
                        51 (see p, -4)
@@ -2224,13 +2225,20 @@
    ; is followed by a newline, so the cursor stands where the layout says and not pending on
    ; the row above; a cursor past the last row gets its row by a newline the same way, the
    ; screen scrolling where a move would not
+   ; short of that, a line drawn over itself starts at the first byte that changed: how many
+   ; printable ascii bytes, a column each, begin both o and n
+   (edsame o n k) (two? o && two? n && <o = <n && 32 <= <n && <n < 127 ? (edsame >o >n (k + 1)) k)
    (edrender pl t)
      (: ws (tty 1)
         w (two? ws && 19 < <>ws ? <>ws 80)
         u (t 'u) l (t 'l) r (t 'r) d (t 'd)
         pra (peep t 'row 0)
         grew (edgrew t)
-        _ (pin t 'was l)
+        one (!u && !d && !(edmenu? t))
+        ; one byte short of the change, so that a mark joining the last one redraws it
+        same (one && !grew ? (peep t 'drawn () @ [w0 p0 ol or] (w0 = w && p0 = pl ? (edsame (revcat ol or) (revcat l r) 0 - 1) -1) _ -1) -1)
+        from (pl + same)
+        _ (pins t 'was l 'drawn (one ? [w pl l r] ()))
         lay (edlay w pl u l r d)
         crow <lay ccol <>lay erow (lay 2)
         last (max crow erow)
@@ -2238,19 +2246,20 @@
         up (last - crow + #rows)
         (pins t 'row crow 'below (erow - crow),
          grew ? (prc <l, 0 = ccol ? (putc 10), flush out)
-           ((0 < pra ? (csi pra 65),
+           (: at (0 <= same ? [(from // w) (from % w)] [0 pl])
+             ((pra > <at ? (csi (pra - <at) 65) (pra < <at) (csi (<at - pra) 66),
              putc 13,
-             0 < pl ? (csi pl 67),
+             0 < <>at ? (csi <>at 67),
              putc 27, putc 91, putc 74, ; clear to end of screen
              each (rev u) (ln \ (each ln prc, putc 10)),
-             each (revcat l r) prc,
+             each (drop (max 0 same) (revcat l r)) prc,
              each d (ln \ (putc 10, each ln prc)),
              crow > erow ? (putc 10),
              each rows (s \ (putc 10, puts s)),
              putc 13),
             (0 < up ? (csi up 65),
              0 < ccol ? (csi ccol 67),
-             flush out))))
+             flush out)))))
 
    ; an sgr run at i -- ESC [ digits-and-semicolons m -- as its length, or 0 for no run
    (edsgr s i)
@@ -2492,7 +2501,7 @@
    (edreprompt t pr)
      ((0 < peep t 'row 0 ? (csi (t 'row) 65) ()),
       putc 13, putc 27, putc 91, putc 74,
-      puts pr, pins t 'row 0 'was 0,
+      puts pr, pins t 'row 0 'was 0 'drawn (),
       edwide pr)
 
    ; the shell line reader: edraw + command history + tab completion + ^R search.

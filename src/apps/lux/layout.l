@@ -162,7 +162,7 @@
        [<res ['minimize mins <>res]])
    (mn-msg lay msg z)
     (: mins (lay 1) inner (lay 2)
-       (? (two? msg && <msg = 'minimize-window) ['minimize (<>msg . mins) inner]
+       (? (two? msg && <msg = 'minimize-window) ['minimize (<>msg . filter (w \ w != <>msg) mins) inner]
           (two? msg && <msg = 'restore-window)                                  ; un-hide a named window (a taskbar activate)
           (any (w \ w = <>msg) mins ?
              ['minimize (filter (w \ w != <>msg) mins) inner])
@@ -196,6 +196,10 @@
    ; --- the book: one layout per tag, ((tag lay)..); a tag with no entry reads the default ---
    (lays-of lb t d) (assoc t lb @ (_ . p . _) p d)
    (lays-put lb t l) ([t l] . filter (p \ <p != t) lb)
+
+   ; the windows a layout holds minimized, its minimize wrap wherever the wraps put it
+   (lay-mins lay) (<lay @ 'minimize (lay 1)  'smart (lay-mins (lay 1))
+                          ('mirror || 'toggle-lay) (lay-mins (lay 2))  'choice (lay-mins (ch-cur lay))  _ ())
 
    ; map over two lists in lockstep
    (map2 f a b) (two? a && two? b ? (f <a <b . map2 f >a >b))

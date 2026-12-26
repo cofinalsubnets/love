@@ -38,8 +38,10 @@
  * nonblocking at once or refused, a signal breaking the wait, both ends at once, its pipe
  * outliving its name; `spawn` posix_spawns itself (`kid`): a new session opening a pty's slave
  * takes it as its terminal and leads it, one opening it O_NOCTTY does not, and a new group stays
- * in the parent's session; `init`, run as pid 1, is its own child's grandchild's parent once that
- * child ends, waits it, and outlives a child's KILL, TERM and STOP sent to it */
+ * in the parent's session, and the leader's own child spawned in a group of its own with
+ * TCSETPGROUP, SETSIGDEF and SETSIGMASK stands in front, SIGTTIN back to default and no mask;
+ * `init`, run as pid 1, is its own child's grandchild's parent once that child ends, waits it,
+ * and outlives a child's KILL, TERM and STOP sent to it */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -95,6 +97,42 @@ static void on_segv(int s, siginfo_t *si, void *uc) {
   sig_onalt = &here >= sig_alt && &here < sig_alt + 65536;
   if (s != SIGSEGV || si->si_addr != (void*) (sig_page + 100) || mprotect(sig_page, 4096, PROT_READ | PROT_WRITE)) _exit(11);
   sig_hits++, (void) uc; }
+
+// a child of `sigs`, forked or spawned (`sigk`): k says how it takes a signal, its ready on gw,
+// its read on ir. a spawned one spawns `sigx` where a forked one execs it: either keeps the
+// ignored and the mask
+static int sigkid(int k, int gw, int ir, int spawned) {
+  char x;
+  struct sigaction a;
+  memset(&a, 0, sizeof a), a.sa_handler = on_usr;
+  if (k == 0 || k == 1) {                  // a read broken off
+    a.sa_flags = k == 0 ? SA_RESTART : 0;
+    sigaction(SIGUSR1, &a, NULL), write(gw, "r", 1);
+    long n = read(ir, &x, 1);
+    return k == 0 ? (n == 1 && hits == 1 ? 10 : 3) : (n < 0 && errno == EINTR && hits == 1 ? 20 : 4); }
+  if (k == 2) {                            // blocked, then let through
+    sigset_t u;
+    sigemptyset(&u), sigaddset(&u, SIGUSR2), sigaction(SIGUSR2, &a, NULL);
+    sigprocmask(SIG_BLOCK, &u, NULL), write(gw, "r", 1);
+    long n = read(ir, &x, 1);
+    int was = hits;
+    sigprocmask(SIG_UNBLOCK, &u, NULL);
+    return n == 1 && !was && hits == 1 ? 30 : 5; }
+  if (k == 3) {                            // past an exec
+    sigset_t w;
+    sigemptyset(&w), sigaddset(&w, SIGWINCH);
+    signal(SIGUSR1, SIG_IGN), sigaction(SIGUSR2, &a, NULL), sigprocmask(SIG_BLOCK, &w, NULL);
+    write(gw, "r", 1);
+    char *av[] = { "hello", "sigx", NULL };
+    if (!spawned) return execv("/tmp/c/hello", av), 6;
+    extern char **environ;
+    pid_t c;
+    int st;
+    return posix_spawn(&c, "/tmp/c/hello", NULL, NULL, av, environ) || waitpid(c, &st, 0) != c
+           || !WIFEXITED(st) ? 6 : WEXITSTATUS(st); }
+  sigaction(SIGUSR1, &a, NULL), write(gw, "r", 1);   // no call till it lands
+  while (!hits) {}
+  return 50; }
 
 int main(int argc, char **argv) {
   char d[256];
@@ -185,6 +223,7 @@ int main(int argc, char **argv) {
     if (sigaction(SIGUSR1, NULL, &o1) || sigaction(SIGUSR2, NULL, &o2) || sigprocmask(SIG_BLOCK, NULL, &m)) return 1;
     kill(getpid(), SIGUSR1);                     // ignored, so it lives
     return o1.sa_handler == SIG_IGN && o2.sa_handler == SIG_DFL && sigismember(&m, SIGWINCH) ? 40 : 2; }
+  if (argc == 3 && !strcmp(argv[1], "sigk")) return sigkid(argv[2][0] - '0', 3, 0, 1);
   if (argc == 2 && !strcmp(argv[1], "sigs")) {
     int go[2], in[2], st = 0, rs[5] = {0};
     char x;
@@ -195,33 +234,16 @@ int main(int argc, char **argv) {
     if (sfd < 0) return 2;
     for (int k = 0; k < 5; k++) {
       pid_t c = fork();
-      if (!c) {
-        struct sigaction a;
-        memset(&a, 0, sizeof a), a.sa_handler = on_usr;
-        if (k == 0 || k == 1) {                  // a read broken off
-          a.sa_flags = k == 0 ? SA_RESTART : 0;
-          sigaction(SIGUSR1, &a, NULL), write(go[1], "r", 1);
-          long n = read(in[0], &x, 1);
-          return k == 0 ? (n == 1 && hits == 1 ? 10 : 3) : (n < 0 && errno == EINTR && hits == 1 ? 20 : 4); }
-        if (k == 2) {                            // blocked, then let through
-          sigset_t u;
-          sigemptyset(&u), sigaddset(&u, SIGUSR2), sigaction(SIGUSR2, &a, NULL);
-          sigprocmask(SIG_BLOCK, &u, NULL), write(go[1], "r", 1);
-          long n = read(in[0], &x, 1);
-          int was = hits;
-          sigprocmask(SIG_UNBLOCK, &u, NULL);
-          return n == 1 && !was && hits == 1 ? 30 : 5; }
-        if (k == 3) {                            // past an exec
-          sigset_t w;
-          sigemptyset(&w), sigaddset(&w, SIGWINCH);
-          signal(SIGUSR1, SIG_IGN), sigaction(SIGUSR2, &a, NULL), sigprocmask(SIG_BLOCK, &w, NULL);
-          write(go[1], "r", 1);
-          char *av[] = { "hello", "sigx", NULL };
-          execv("/tmp/c/hello", av);
-          return 6; }
-        sigaction(SIGUSR1, &a, NULL), write(go[1], "r", 1);   // no call till it lands
-        while (!hits) {}
-        return 50; }
+      if (!c) return sigkid(k, go[1], in[0], 0);
+      if (c < 0 && errno == ENOSYS) {          // no fork: the child spawned, its pipes as 3 and 0
+        if (k == 4) continue;                   // it spins with no call, so none can end in a handler
+        extern char **environ;
+        posix_spawn_file_actions_t fa;
+        posix_spawn_file_actions_init(&fa);
+        posix_spawn_file_actions_adddup2(&fa, go[1], 3), posix_spawn_file_actions_adddup2(&fa, in[0], 0);
+        char ks[2] = { (char) ('0' + k), 0 }, *av[] = { argv[0], "sigk", ks, NULL };
+        if (posix_spawn(&c, argv[0], &fa, NULL, av, environ)) c = -1;
+        posix_spawn_file_actions_destroy(&fa); }
       if (c < 0 || read(go[0], &x, 1) != 1) return 7;
       if (k != 3) kill(c, k == 2 ? SIGUSR2 : SIGUSR1);
       if (k == 0 || k == 2) write(in[1], "x", 1);
@@ -488,11 +510,31 @@ int main(int argc, char **argv) {
     if (write(w, "z", 1) != 1 || read(w, b, 8) != 1 || b[0] != 'z') bad |= 1 << 13;
     close(w);
     return printf("fifo: %s %d\n", bad ? "bad" : "ok", bad), 0; }
-  if (argc == 3 && !strcmp(argv[1], "kid")) {    // s: leads a session on its pty; n: no terminal; g: a group
-    char const *tn = ttyname(0);
-    if (argv[2][0] == 's')
-      return (getsid(0) != getpid()) | (getpgrp() != getpid()) << 1 | (tcgetpgrp(0) != getpid()) << 2
-             | (!tn || strncmp(tn, "/dev/pts/", 9)) << 3;
+  if (argc == 3 && !strcmp(argv[1], "kid")) {    // s: leads a session on its pty; n: no terminal; g: a group;
+    char const *tn = ttyname(0);                  // f: s's child, spawned in front with its signals reset
+    if (argv[2][0] == 's') {
+      int b = (getsid(0) != getpid()) | (getpgrp() != getpid()) << 1 | (tcgetpgrp(0) != getpid()) << 2
+              | (!tn || strncmp(tn, "/dev/pts/", 9)) << 3, st;
+      extern char **environ;
+      sigset_t d, u, none;
+      sigemptyset(&d), sigaddset(&d, SIGTTIN), sigemptyset(&u), sigaddset(&u, SIGUSR1), sigemptyset(&none);
+      signal(SIGTTIN, SIG_IGN), sigprocmask(SIG_BLOCK, &u, NULL);
+      posix_spawnattr_t at;
+      posix_spawnattr_init(&at);
+      posix_spawnattr_setflags(&at, POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_TCSETPGROUP | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK);
+      posix_spawnattr_setpgroup(&at, 0), posix_spawnattr_tcsetpgrp_np(&at, 0);
+      posix_spawnattr_setsigdefault(&at, &d), posix_spawnattr_setsigmask(&at, &none);
+      char *av[] = { argv[0], "kid", "f", NULL };
+      pid_t c;
+      if (posix_spawn(&c, argv[0], NULL, &at, av, environ) || waitpid(c, &st, 0) != c || !WIFEXITED(st)) b |= 16;
+      else if (WEXITSTATUS(st)) b |= 16 | (WEXITSTATUS(st) & 7) << 5;
+      return b; }
+    if (argv[2][0] == 'f') {
+      struct sigaction o;
+      sigset_t m;
+      sigaction(SIGTTIN, NULL, &o), sigprocmask(SIG_BLOCK, NULL, &m);
+      return (getpgrp() != getpid()) | (tcgetpgrp(0) != getpgrp()) << 1 | (o.sa_handler != SIG_DFL) << 2
+             | (sigismember(&m, SIGUSR1) == 1) << 3; }
     if (argv[2][0] == 'n') return (getsid(0) != getpid()) | (tcgetpgrp(0) != -1) << 1;
     return (getpgrp() != getpid()) | (getsid(0) == getpid()) << 1; }
   if (argc == 2 && !strcmp(argv[1], "spawn")) {

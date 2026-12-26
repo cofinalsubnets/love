@@ -13,7 +13,7 @@
   x-transient x-getgeom x-raise x-lower x-kill x-wmdel x-confnotify x-delprop
   x-grabbtn x-replay x-allow-async x-grabptr x-ungrabptr x-querytree x-attrs x-manageable?
   x-redirect x-keymap x-grab x-ungrabkeys x-color x-borderpix x-bgpix x-clear x-cursor xauth-parse
-  xauth-cookie x-decode x-next ev-code ev-detail ev-window ev-state ev-raw
+  xauth-cookie x-decode x-next x-unread ev-code ev-detail ev-window ev-state ev-raw
   i16 x-queryext x-randr-init x-monitors x-warp x-queryptr
   x-dispnum x-authfile x-open x-window x-gc x-title x-protocols x-autorepeat x-putrows x-keysyms
   x-sym x-text x-set1 x-events)
@@ -38,9 +38,14 @@
    ; --- reply/event demux: byte0 0 error, 1 reply, >=2 event. x-reply stashes
    ;     events in evq, by socket, while it waits; x-next drains its socket's first ---
    evq {}
+   ; the core requests that are answered. an error (its request's opcode at byte 10) ends the wait
+   ; only from one of these or an extension: a late one from any other is an event, and taking it
+   ; for the answer would leave every later reply one behind
+   x-asks '(3 14 15 16 17 20 21 23 26 31 38 39 40 43 44 47 48 49 50 52 73 83 84 85 86 87 91 92 97 98 99
+            101 103 106 108 110 116 117 118 119)
    (x-reply s) (x-rbytes s 32 @ pkt
-                (<pkt = 1 || (127 & <pkt) = 0 ? pkt                              ; an error answers the wait too (a dead window
-                 (pin evq s (peep evq s () + [pkt]), x-reply s)))                        ; must not hang the wm)
+                (<pkt = 1 || <pkt = -1 || (<pkt = 0 && (127 < pkt 10 || any (= (pkt 10)) x-asks)) ? pkt   ; -1 at eof
+                 (pin evq s (peep evq s () + [pkt]), x-reply s)))
 
    ; --- connect + setup -> the screen record | (). auth is () or the
    ;     mit-magic-cookie-1 (name data) ---
@@ -179,11 +184,11 @@
            [(hdr 26) (hdr 27)])))
    (x-manageable? s win) (x-attrs s win @ a (<a = 2 && <>a = 0))
 
-   ; --- become the wm: 1 = we hold it, 0 = another wm (the Access error answers the
-   ;     intern wait, so refusal reads as the intern's ()) ---
+   ; --- become the wm: 1 = we hold it, 0 = another wm, whose Access error (code 10) the intern's
+   ;     round trip has queued ---
    (x-redirect s root)                                                           ; substructure redirect+notify, and root StructureNotify
     (x-cwa-events s root 1703936,                                                ; (randr reshapes it)
-     x-intern s "WM_STATE" ? 1 0)
+     x-intern s "WM_STATE" && !(any (p \ <p = 0 && p 1 = 10 && p 10 = 2) (peep evq s ())) ? 1 0)
 
    ; --- RandR 1.5: the monitors are the screens ---
    (i16 l off) (u16 l off @ v (v < 32768 ? v (v - 65536)))
@@ -369,6 +374,7 @@
             ((b0 . x-rbytes s 31) @ pkt
                (b0 = 1 ? (x-skip s (4 * u32 pkt 4), x-next s)                    ; an orphaned reply: skip
                 (x-decode pkt)))))))
+   (x-unread s pkts) (pin evq s (pkts + peep evq s ()))                          ; raw events back in front, oldest first
    (ev-code e) <e  (ev-detail e) <>e  (ev-window e) (e 2)  (ev-state e) (e 3)
    (ev-raw e) (e 4)
    ; --- a window's events: [down key] [up key] [text s] [press b x y] [release b x y]

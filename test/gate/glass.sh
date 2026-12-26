@@ -30,7 +30,7 @@ glass() {
   scarg=""
   [ -n "$2" ] && scarg="--scale $2"
   INLE_RAM=256 "$node" src/inle/wasm/inle.mjs $fbarg $scarg --image "$image" "$wasm" \
-    test/kernel/glass.l < /dev/null > "$log" 2>&1
+    -l test/kernel/glass.l < /dev/null > "$log" 2>&1
   got=$(grep '^glass ' "$log" | head -n 1)
   if [ "$got" = "$3" ]; then
     echo "  ${1:-headless}${2:+ scale $2}: $3"
@@ -59,7 +59,7 @@ glass "" "" "glass 0 0"
 # the re-make answers a bare cursor instead.
 ink() {
   INLE_RAM=256 "$node" src/inle/wasm/inle.mjs --fb 640x400 --scale 1 --dump "$2" \
-    --image "$image" "$wasm" test/kernel/ink.l $1 < /dev/null > "$log" 2>&1
+    --image "$image" "$wasm" -l test/kernel/ink.l $1 < /dev/null > "$log" 2>&1
 }
 ink "" "$out/ink-plain.ppm"
 ink 2 "$out/ink-scaled.ppm"
@@ -70,7 +70,7 @@ ink 2 "$out/ink-scaled.ppm"
 # differ by exactly those glyphs, 世 two cells wide.
 font() {
   INLE_RAM=256 "$node" src/inle/wasm/inle.mjs --fb 640x400 --scale 1 --dump "$2" \
-    --image "$image" "$wasm" test/kernel/font.l $1 < /dev/null > "$log" 2>&1
+    --image "$image" "$wasm" -l test/kernel/font.l $1 < /dev/null > "$log" 2>&1
 }
 font full "$out/font-full.ppm"
 font empty "$out/font-empty.ppm"
@@ -80,7 +80,7 @@ font empty "$out/font-empty.ppm"
 # (the console's ground): the pictures differ by exactly its 256 pixels, two tiles wide.
 six() {
   INLE_RAM=256 "$node" src/inle/wasm/inle.mjs --fb 640x400 --scale 1 --dump "$2" \
-    --image "$image" "$wasm" test/kernel/six.l $1 < /dev/null > "$log" 2>&1
+    --image "$image" "$wasm" -l test/kernel/six.l $1 < /dev/null > "$log" 2>&1
 }
 six full "$out/six-full.ppm"
 six empty "$out/six-empty.ppm"
@@ -94,7 +94,7 @@ six empty2 "$out/six-empty2.ppm"
 # A KITTY PICTURE PAINTS THE SAME WAY: 16x16, white then black, 256 pixels between them.
 kit() {
   INLE_RAM=256 "$node" src/inle/wasm/inle.mjs --fb 640x400 --scale 1 --dump "$2" \
-    --image "$image" "$wasm" test/kernel/kit.l $1 < /dev/null > "$log" 2>&1
+    --image "$image" "$wasm" -l test/kernel/kit.l $1 < /dev/null > "$log" 2>&1
 }
 kit full "$out/kit-full.ppm"
 kit empty "$out/kit-empty.ppm"

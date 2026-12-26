@@ -76,7 +76,7 @@
    (prs bs) (atom? bs || atom? >bs ? () ([<bs <>bs] . prs >>bs))
    (key r) (two? <r ? <<r <r)
    (pd? k) (show k @ ("pdg-" + _) 1 0)
-   rows (filter (r \ memq (key r) '(same? cost kon? eqk? two1? excl? pand tree) || pd? (key r)) (prs >B))
+   rows (filter (r \ memq (key r) '(same? cost kon? eqk? two1? sbj pand tree) || pd? (key r)) (prs >B))
    tree (ev (': . catmap 1 rows + ['tree]))
    ; tests name their heads by value, as @ lays them
    pool (map (t \ (<t @ '= ((=) . >t) 'two? (two? . >t) t)) '((= 'a x) (= 'b x) (= () x) (two? x) (= 'a y) (two? y) (p x) (q y)))

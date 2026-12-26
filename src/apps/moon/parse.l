@@ -107,10 +107,11 @@
    ; no threads, so a thread-local is the one static object
    qualid '("__attribute__" "__inline" "__inline__" "__restrict" "__restrict__"
             "__volatile__" "__volatile" "__const" "__const__" "_Noreturn" "_Alignas"
-            "_Thread_local" "__thread")
+            "_Thread_local" "__thread" "_Atomic")
    ; typeof, and C23's typeof_unqual, which drops the operand's top-level mask.
    ; `typeof` is not reserved in C11, so an object of that name reads as a declaration
-   tyofid '("__typeof" "__typeof__" "typeof" "__typeof_unqual__" "typeof_unqual")
+   ; `_Atomic(T)`, a specifier, reads as one of them, its name respelled by atomtk
+   tyofid '("__typeof" "__typeof__" "typeof" "__typeof_unqual__" "typeof_unqual" "_Atomic(")
    ; gcc's __auto_type: the declared type is the initializer's
    autoid "__auto_type"
    ; gcc's library builtins: the prefix names the plain function, which libsig declares.
@@ -859,11 +860,16 @@
    ; the eventual pointee to the declared type, so the type grows inside-out; dat is the
    ; name's own (params), which a fn def binds; bare: still a (paren-wrapped) name.
    ; a function type off pparams' answer: the parameter types, names dropped, and 'va for a `...`
+   ; an _Atomic struct crosses a call no one way (clang's in memory, gcc's as the plain struct), so a function
+   ; returning one keeps its mask here for illty? to refuse
+   (atstr? ty) (qof ty & 8 > 0 && stru? (qbare ty))
+   (rett ty) (atstr? ty ? ty (qbare ty))
+   (atcross _) (clblame "an _Atomic struct or union as a parameter or a return is not carried out")
    (fnof t rp) (: ts (map caup <rp) (rp 2 ? ['fn t ts 'va] ['fn t ts]))
    (psufs ps ts name w dat bare)
     (? (peekp ts "(")
         (: rp (pparams ps >ts ())
-           (atom? rp ? () (psufs ps <>rp name (t \ w (fnof (qbare t) rp)) (bare ? rp dat) ())))
+           (atom? rp ? () (psufs ps <>rp name (t \ w (fnof (rett t) rp)) (bare ? rp dat) ())))
        (peekp ts "[")
         (adims ps ts () @ ar
            (atom? ar ? () (psufs ps <>ar name (t \ w (mkarr t <ar)) dat ())))
@@ -889,12 +895,13 @@
    ; a leading `*..` run (quals interleaved) over ty -> (ty rest)
    (pstars ts ty) (pquals ts @ s (qw (qrun ts) ty @ t (peekp s "*" ? (pstars >s (pto t)) [t s])))
    ; C11 6.7.6.3p1: no function returns a function or an array, no array holds functions
-   (illty? t) (two? t && (? (<t = 'fn) (two? <>t && elem <<>t '(fn arr varr) || illty? <>t)
+   (illty? t) (two? t && (? (<t = 'fn) (two? <>t && elem <<>t '(fn arr varr qual) || illty? <>t)
                             (elem <t '(arr varr)) (two? <>t && <<>t = 'fn || illty? <>t)
                             (<t = 'ptr) (illty? <>t)
                             (qd? t) (illty? <>>t)
                             ()))
-   (illblame _) (clblame "a function returning a function or an array, or an array of functions")
+   (atfn? t) (two? t && (? (<t = 'fn) (qd? <>t || atfn? <>t) (elem <t '(arr varr ptr)) (atfn? <>t) (qd? t) (atfn? <>>t) ()))
+   (illblame t) (atfn? t ? (atcross 0) (clblame "a function returning a function or an array, or an array of functions"))
    ; ms_abi anywhere in a declarator marks the first function its type reaches: ('fn ret params 'ms), 'msva past a `...`.
    ; x64's alone: gcc lets it go by elsewhere
    (pms? ps) (peep ps 'tgt 'x64 = 'x64)
@@ -922,7 +929,7 @@
            (pdirect ps ts2 @ dr
               (atom? dr ? ()
                  (: e <dr ty2 (<>e ty) dat <>>e
-                    (illty? ty2 ? (illblame 0) [(two? dat ? [<e ty2 dat] [<e ty2]) <>dr]))))
+                    (illty? ty2 ? (illblame ty2) [(two? dat ? [<e ty2 dat] [<e ty2]) <>dr]))))
           !(idat? ts2)           ; an abstract declarator
            (? (peekp ts2 "[")                          ; `struct timespec const[2]`
                (adims ps ts2 () @ dr                 ; pparams decays it to a pointer
@@ -941,8 +948,8 @@
                           (clblame "unknown type name '\(tkv <p)'"))
                     (atom? rp ? ()
                        (skipbal p 1 @ t2
-                          (? !(two? t2) () (illty? ['fn (qbare ty)]) (illblame 0)
-                             [[name (two? <rp ? (fnof (qbare ty) rp) ['fn (qbare ty)])] t2]))))
+                          (? !(two? t2) () (illty? ['fn (rett ty)]) (illblame ['fn (rett ty)])
+                             [[name (two? <rp ? (fnof (rett ty) rp) ['fn (rett ty)])] t2]))))
                 !(peekp ts3 "[") [[name ty] ts3]
                 (adims ps ts3 () @ dr
                    (atom? dr ? ()
@@ -1162,6 +1169,22 @@
    (tagref ps nm) (peep (ps 'tags) nm nm)
    ; ps 'lmode: a leading attribute run's mode, taken by the first base type after it
    (pbty ps ts0)
+    (pbtyq ps ts0 @ r (two? r && qof <r & 8 > 0 ? (atno ps (qbare <r) @ no (no ? (clblame no) (atal ps <r . >r))) r))
+   ; an atomic struct aligns to its size, one of no power of two padded up to the next, as clang has it
+   (atal ps t)
+    (: b (qbare t) p (atsz ps b)
+       (stru? b ? (qw (qof t) (['struct <>b (max p (talign ps b))] + (p = tsz ps (atbare b) ? () [p]))) t))
+   (atsz ps b) (: n (tsz ps (atbare b)) (up p) (p < n ? (up (2 * p)) p) (stru? b && 0 < n && n <= 16 ? (up 1) n))
+   ; why an object of type t is never atomic here | (): a scalar or a struct a load or a store moves whole
+   (atno ps t)
+    (: b (ebase t)
+       (? (arr? b || fn? b || b = 'void) "_Atomic on \(arr? b ? "an array" (fn? b ? "a function" "void"))"
+          (bint? b || cplxty? b || vecty? b) "_Atomic on a \(bint? b ? "_BitInt" (cplxty? b ? "complex type" "vector")) is not carried out"
+          (incty? ps b) "_Atomic on an incomplete struct or union"
+          (: n (atsz ps b) (!(ptr? b) && !(elem n '(1 2 4 8) && n <= max 4 (tmlong (ptm ps)))))
+           "\(ps 'tgt): no \(show (atsz ps b))-byte _Atomic object"
+          ()))
+   (pbtyq ps ts0)
     (peep ps 'lmode () @ lm
      (lm != () ? (pin ps 'lmode ()) 0,
       pbty0 ps ts0 @ r0
@@ -1312,13 +1335,15 @@
              ; __typeof(expr | type-name): pcty for a type-name, ptype for an expression
              (tkk t = 'id && elem (tkv t) tyofid)
               (: unq (elem (tkv t) '("__typeof_unqual__" "typeof_unqual"))
+                 atm (tkv t = "_Atomic(")
                (want >ts "(" @ r1
                  (? (atom? r1) ()
-                    (tyat? ps r1) (thenw (pcty0 ps r1) ")" @ r (two? r && unq ? [(qbare <r) <>r] r))
-                    (thenw (pasn ps r1) ")" @ er
+                    (tyat? ps r1) (thenw (pcty0 ps r1) ")" @ r (two? r && (unq || atm) ? [(atm ? (qw (qof <r | 8) (qbare <r)) (atbare (qbare <r))) <>r] r))
+                    atm ()
+                    (thenw (pexpr ps r1) ")" @ er
                        (atom? er ? ()
                           (ptype ps <er @ ty
-                             (ty ? [(unq ? ty (qw (accq ps <er) ty)) <>er])))))))
+                             (ty ? [(unq ? ty (qw (accq ps (atlv ps <er)) ty)) <>er])))))))
              ()))))
    ; a type-name (casts, sizeof): base + an abstract declarator, `T (*)(params)` included.
    ; its top-level mask is an rvalue's, so dropped; pcty0 keeps it, typeof's
@@ -1347,12 +1372,12 @@
          _ (talign ps ty))
 
    ; -- qualifiers (6.7.3) ride what holds a type: a pointer's fourth slot is its pointee's
-   ; mask, an entry's or a member's record its object's. 1 const, 2 volatile, 4 restrict.
+   ; mask, an entry's or a member's record its object's. 1 const, 2 volatile, 4 restrict, 8 atomic.
    ; while a declarator is read, a run's mask wraps its type as ('qual m t); no type leaves
    ; parse wrapped but a typedef's, which 'types keeps so a use takes its mask
    (qbit t) (? (tkk t = 'kw) (tkv t @ 'const 1 'volatile 2 'restrict 4 0)
                (tkk t = 'id) (tkv t @ ("__const" || "__const__") 1 ("__volatile__" || "__volatile") 2
-                                      ("__restrict" || "__restrict__") 4 0)
+                                      ("__restrict" || "__restrict__") 4 "_Atomic" 8 0)
                0)
    (qrun ts) (two? ts && qual? <ts ? (qbit <ts | qrun (qskip ts)) 0)   ; the run pquals skips
    (qtail ts) (two? ts && 0 < qbit <ts ? (qtail >ts @ [m r] [(qbit <ts | m) r]) [0 ts])
@@ -1374,6 +1399,58 @@
             ['deref p] (ptype ps p @ pt (? (ptr? pt) (ptq pt) (arr? pt) (accq ps p) 0))
             ['dot b m] (accq ps b | (ptype ps b @ bt (stru? bt ? (fmq ps bt m) 0)))
             _ 0))
+   ; -- _Atomic: an access is a seq_cst builtin over the object's address, laid as its node is read.
+   ; a read stands where its lvalue would, and atlv answers the lvalue back to what wants one --
+   (atq? ps e) (ps 'atomic && accq ps e & 8 > 0)
+   (atcall k as) ['call ['var "__atomic_\(k)"] as]
+   ; the integer a float's or a struct's bytes move as, its own type for the rest
+   (atrep ps ty) (: b (ebase ty) (lofltt? b || stru? b ? (tsz ps b @ 1 'uchar 2 'ushort 4 'uint (psll? ps ? 'ullong 'ulong)) b))
+   (lofltt? b) (elem b '(float double ldouble half bf16))
+   (atpt ps ty e) ['cast ['ptr (atrep ps ty)] ['addr e]]
+   (atpun ty e) ['deref ['cast ['ptr ty] ['addr e]]]
+   (atrd ps e)
+    (? !(atq? ps e) e
+       (ptype ps e @ ty0
+          (? (!ty0 || arr? ty0 || fn? ty0) e
+             (: ty (atbare ty0) rt (atrep ps ty0) x (atcall "load_n" [(atpt ps ty0 e) '(num 5)])
+                (rt = ebase ty ? ['cast ty x]
+                   (pvtmp ps rt ['cast rt x] @ [v ds] ['sexpr ds (atpun ty v) ty]))))))
+   (atbare ty) (stru? ty ? [<ty <>ty] ty)             ; a struct's value sheds the object's alignment
+   (atlv ps e)
+    (? !(ps 'atomic) e
+       (e @ ['cast _ ['call ['var "__atomic_load_n"] [['cast _ ['addr l]] _]]] (atq? ps l ? l e)
+            ['sexpr [['decl [[_ _ ['cast _ ['call ['var "__atomic_load_n"] [['cast _ ['addr l]] _]]]]]]] _ _] (atq? ps l ? l e)
+            _ e))
+   (atst ps e r)
+    (: ty (ptype ps e) rt (atrep ps ty)
+       (stru? ty ? (atin ps rt (atbare ty) r @ [v ds]
+                      ['sexpr (ds + [['expr (atcall "store_n" [(atpt ps ty e) v '(num 5)])]]) (atpun (atbare ty) v) (atbare ty)])
+          (pvtmp ps ty ['cast ty r] @ [v ds]
+             ['sexpr (ds + [['expr (atcall "store_n" [(atpt ps ty e) (rt = ebase ty ? v (atpun rt v)) '(num 5)])]]) v ty])))
+   ; a struct r of type ty in a fresh rt, its padding 0 -> [the temporary, its forms]
+   (atin ps rt ty r) (pvtmp ps rt '(num 0) @ [v ds] [v (ds + [['expr ['asn (atpun ty v) r]]])])
+   ; e op= r, its answer the new value, or the old where post says so; f lays old op r. an integer's
+   ; or a pointer's own rmw where one is, else a compare-exchange loop
+   (atrmw ps op e r post f)
+    (: ty (ptype ps e) b (ebase ty) rt (atrep ps ty) rty (pdecay (ptype ps r))
+       k (op @ '+ "add" '- "sub" '& "and" '| "or" '^ "xor" _ ())
+       (? (stru? b) (f (atrd ps e) r)                       ; no operator takes one
+          (k && (ptr? b ? (elem op '(+ -)) (ity? b && b != 'bool && !(bint? b) && ity? rty)))
+           ['cast ty (atcall (post ? "fetch_\(k)" "\(k)_fetch")
+                       [(atpt ps ty e)
+                        (ptr? b ? ['bin '* ['cast (szty ps) r] ['num (<>b = 'void || fn? <>b ? 1 (tsz ps <>b))]] ['cast b r])
+                        '(num 5)])]
+          (pvtmp ps ['ptr rt] (atpt ps ty e) @ [p dp]
+           (pvtmp ps rty r @ [v dv]
+            (pvtmp ps rt ['cast rt (atcall "load_n" [p '(num 5)])] @ [o do]
+             (pvtmp ps ty ['cast ty '(num 0)] @ [n dn]
+              (f (rt = b ? o (atpun ty o)) v @ x
+                 (atom? x ? x
+                    ['sexpr (dp + dv + do + dn
+                             + [['do ['blk [['expr ['asn n ['cast ty x]]]]]
+                                     ['un 'not (atcall "compare_exchange_n"
+                                                  [p ['addr o] (rt = b ? n (atpun rt n)) '(num 0) '(num 5) '(num 5)])]]])
+                            (post ? (rt = b ? ['cast ty o] (atpun ty o)) n) ty]))))))))
    (fmq ps sty nm) (peep (ps 'stag) <>sty () @ e (atom? e ? 0 (assoc nm <e @ f (3 < #f ? (f 3) 0))))
    ; an array or function in an rvalue's place: its pointer, an array's elements its access's mask
    (edecay ps e ty) (? (arr? ty) (pmk <>ty 0 (accq ps e)) (fn? ty) ['ptr ty] ty)
@@ -1427,7 +1504,7 @@
    (gteq? a b) (a = b || enty? a != enty? b && ebase a = ebase b)
    ; a type as C spells it, for a refusal's sentence; past these shapes, as it is held
    (ctn ty)
-    (: (qs m) ((m & 1 ? "const " "") + (m & 2 ? "volatile " ""))
+    (: (qs m) ((m & 1 ? "const " "") + (m & 2 ? "volatile " "") + (m & 8 ? "_Atomic " ""))
        names '((bool "_Bool") (schar "signed char") (cchar "char") (uchar "unsigned char")
                (ushort "unsigned short") (uint "unsigned int") (ulong "unsigned long") (llong "long long")
                (ullong "unsigned long long") (ldouble "long double") (i128 "__int128") (u128 "unsigned __int128"))
@@ -1872,7 +1949,26 @@
        (p x) ['cast ['ptr u] x]
        (n_ k xs) ['cast u ['call ['var "__atomic_\(k)_n"] xs]]
        (v x) ['cast 'void x]
+       ; a padded atomic struct's values are the plain struct's: in through a zeroed temporary, out by its bytes
+       vt (stru? ot ? (atbare ot) ot)
+       (vp x) ['deref ['cast ['ptr vt] x]]
+       (st x) ['expr x]
+       (vout x r) (pvtmp ps u r @ [t dt] (v ['sexpr (dt + [(st ['asn (vp x) (atpun vt t)])]) '(num 0) 'int]))
        (? !u ()
+          (atpad? ot)
+           (? (nm = "__atomic_load" && #as = 3) (vout (as 1) (n_ "load" [(p <as) (as 2)]))
+              (nm = "__atomic_store" && #as = 3)
+               (atin ps u vt (vp (as 1)) @ [t dt] (v ['sexpr (dt + [(st (n_ "store" [(p <as) t (as 2)]))]) '(num 0) 'int]))
+              (nm = "__atomic_exchange" && #as = 4)
+               (atin ps u vt (vp (as 1)) @ [t dt] (vout (as 2) ['sexpr (dt + [(st ['asn t (n_ "exchange" [(p <as) t (as 3)])])]) t u]))
+              ; the expected value goes back only on a miss
+              (nm = "__atomic_compare_exchange" && #as = 6)
+               (pvtmp ps ['ptr vt] ['cast ['ptr vt] (as 1)] @ [e de]
+                  (atin ps u vt ['deref e] @ [t dt]
+                     (atin ps u vt (vp (as 2)) @ [d dd]
+                        (pvtmp ps 'int ['call ['var "__atomic_compare_exchange_n"] [(p <as) ['addr t] d (as 3) (as 4) (as 5)]] @ [k dk]
+                           ['sexpr (de + dt + dd + dk + [(st ['cond k '(num 0) ['sexpr [(st ['asn ['deref e] (atpun vt t)])] '(num 0) 'int]])]) k 'int]))))
+              ())
           (nm = "__atomic_load" && #as = 3) (v ['asn ['deref (p (as 1))] (n_ "load" [(p <as) (as 2)])])
           (nm = "__atomic_store" && #as = 3) (v ['call ['var "__atomic_store_n"] [(p <as) ['deref (p (as 1))] (as 2)]])
           (nm = "__atomic_exchange" && #as = 4)
@@ -2673,6 +2769,7 @@
                               res (more ><>r (<r . acc))
                               (fn? (e 1) ? 0 (old = 'none ? (pull (ps 'locals) nm 0) (pin (ps 'locals) nm old)),
                                res))
+                          (fn? <><r && peekp <>r "{") (blame <>r "nested function '\(<<r)' is not supported")
                           (: rest (want <>r ";")
                              es (filter (e \ !(fn? <>e)) (rev (<r . acc)))
                              ; extern entries hoist to the TU's top, for gen's global pass
@@ -2755,7 +2852,7 @@
                     (? (atom? re) ()
                        (peekp <>re ",") (ops ><>re ([c <re nm] . acc))
                        [(rev ([c <re nm] . acc)) <>re])))
-             (opbare e) [<e <>e]                        ; the (constraint expr) pair gen takes
+             (opbare e) [<e (atlv ps <>e)]                        ; the (constraint expr) pair gen takes
              ; an input tied to an output by its name ("[sum]") is tied by its number
              (optie outs e)
               (: c <e n #c
@@ -3022,7 +3119,7 @@
              _ (0 < v || peep (ps 'tdask) nm 0 ? (pin (ps 'tdask) nm v) 0)
              ; a struct carries it in its type's third slot, so a deref, index or member keeps it.
              ; the type stays wrapped in its mask, which each use takes
-             nt (qbare <><dr @ ty (qw (qof <><dr) (0 < v && stru? ty ? [<ty <>ty v] ty)))
+             nt (qbare <><dr @ ty (qw (qof <><dr) (0 < v && stru? ty ? ([<ty <>ty v] + drop 3 ty) ty)))
              ; C11 6.7p3: a typedef named again at file scope names the same type. redecl says it
              _ (? (peep ps 'blkd 0 < 1 && old != 'none && old != 0 && tyclash? (qbare old) (qbare nt))
                   (pin ps 'tdclash "conflicting types for typedef '\(nm)'") 0)
@@ -3053,7 +3150,7 @@
        (pbty ps ts @ br
           (atom? br ? ()
              (: dr (pdtora ps <>br <br <>(specasks ps ts))
-                (atom? dr ? ()
+                (atom? dr ? () (atstr? <><dr) (atcross 0)
                    ; an array or function parameter decays to a pointer (a va_list is an array)
                    (: e0 <dr ty0 (qbare <>e0) oq (qof <>e0)
                       ; a declarator's (fn ret) has no params; the pointer wears (fn ret ptys).
@@ -3082,7 +3179,7 @@
    (klook nm l) (? (atom? l) 'int (<<l = nm) <><l (klook nm >l))
    (kdtors ps ts base a acc)                         ; `dtor (, dtor)* ;` -> (name ty) pairs, K&R arrays decay to ptr
     (pdtora ps ts base a @ dr
-       (atom? dr ? ()
+       (atom? dr ? () (atstr? <><dr) (atcross 0)
           (: nm <<dr ty0 <><dr rest (patt <>dr)       ; `char *s __attribute__ ((unused));`
              ty (tdecay (qbare ty0))
              acc2 ([nm ty] . acc)
@@ -3422,7 +3519,7 @@
        rty <sr s0 <>sr
        (!(idat? s0) ? ()
           (: nm (tkv <s0) s1 >s0
-             (!(peekp s1 "(") ? ()
+             (!(peekp s1 "(") ? () (atstr? rty) (atcross 0)
                 (pparams ps >s1 () @ rp
                    (atom? rp ? ()
                       (: _ (fsig ps nm (mksig (qbare rty) rp))
@@ -3599,7 +3696,8 @@
                             (? (atom? fpty && peekp ts2 "(")        ; a function
                                ; a name list ending the declaration has no types; a name no type
                                ; holds, opening a list no definition reads, is gcc's unknown type name
-                               (: rp (? !(krhead? ps >ts2) (pparams ps >ts2 ())
+                               (: rp (? (atstr? rty) (atcross 0)
+                                        !(krhead? ps >ts2) (pparams ps >ts2 ())
                                         (pkr ps >ts2 @ r
                                            (two? r ? r
                                               (kids >ts2 () @ k
@@ -3629,6 +3727,24 @@
                                ; a global declaration; the first declarator's stars came off `sr`
                                (one (patt (plabel ps (pgreg ps ts2 name (leadregister? ps ts)) name)) name (two? fpty ? fpty rty) @ first
                                   (two? first ? (more <>first [<first]))))))))))))
+   ; the name standing for a type where token i of l stopped the parse | (): two names opening
+   ; a declaration, or a name past the specifiers that open form i0. gcc's unknown type name
+   (unktype ps l i i0)
+    (: (at k) (k < 0 ? () (clat l k @ c (two? c ? <c)))
+       (tk? k ss) (at k @ t (two? t && any (tp? t) ss))
+       (nm? t) (two? t && tkk t = 'id && !(qual? t))
+       (nty? t) (nm? t && !(tkbty? ps t))
+       (rec? k) (tkw? (at k) 'struct || tkw? (at k) 'union)
+       ; what may stand before a declaration, at token k: an enum's or an initializer's `{` may not
+       (opens? k) (? (k < i0 || tk? k '(";" "}")) 1
+                     (tk? k '("{")) (tk? (k - 1) '(")" ";" "}") || rec? (k - 1) || (nm? (at (k - 1)) && rec? (k - 2)))
+                     (tk? k '("(")) (tkw? (at (k - 1)) 'for)
+                     (at k @ t (two? t && qual? t && opens? (k - 1))))
+       (skip c) (? (atom? c) c (qual? <c || (tkk <c = 'kw && elem (tkv <c) '(static extern register typedef))) (skip (qskip c)) c)
+       c (clat l i) p (skip c)
+       (? (nm? (at i) && nty? (at (i - 1)) && tk? (i + 1) '(";" "=" "," "[" "(" ":") && opens? (i - 2)) (tkv (at (i - 1)))
+          (two? p && (i = i0 || #p < #c) && nty? <p && two? >p && (nm? <>p || tp? <>p "*")) (tkv <p)
+          ()))
    ; a parse refusal names where it stood: stamp just this form and re-run ptop, marking. the
    ; furthest token reached is the site; the form's first token is the fallback, for a form
    ; dying before any mark or a re-parse that succeeds (ps keeps half-registered typedefs)
@@ -3647,7 +3763,9 @@
        why (peep far 'wseq () = peep far 'seq () ? (far 'why))
        (atom? t ? (gripe () () () "parse error at end of input")
           (gripe (two? dt ? (filof t) (filat spans i0)) <>>t ()
-                 (why ? why "parse error near \(spell t)"))))
+                 (? why why
+                    (unktype ps toks (two? dt ? (seqof dt) i0) i0 @ u
+                       (u ? "unknown type name '\(u)'" "parse error near \(spell t)"))))))
    ; C11 6.7p4: a redeclared file-scope object keeps a compatible type, compared by shape:
    ; scalar, pointer, struct, and two different arithmetic types
    (tyshape t) (? (atom? t) t (ptr? t) 'ptr (arr? t) 'arr (stru? t) t (fn? t) 'fn 'other)
@@ -3684,10 +3802,17 @@
                     (? (r = 'lazyfail) (go n ())
                        (tally (keys eh) @ m (n < m ? (go m lz) r))))
        (go 0 (opts 'lazy)))
+   ; `_Atomic (` names a type and `_Atomic` alone qualifies one: the first takes a name of its own
+   (atomtk l) (? (atom? l) ()
+                 (idv? <l "_Atomic" && two? >l && tp? <>l "(") (('id . "_Atomic(" . >><l) . atomtk >l)
+                 (<l . atomtk >l))
    (cparse-h ts tgt dia opts eh lz)
     (: ps (pins (psnew-d tgt dia) 'swch (opts 'swch) 'uch (opts 'uch) 'ssp (opts 'ssp) 'ehint eh 'lazy lz
                 'tm ((peep opts 'ld64 () ? (tmrow tgt + ['double]) (tmof tgt (peep opts 'os 'linux))) + [(pcharof tgt (opts 'uch))]))   ; -mlong-double-64: a double
-       toks (fsbody ts) spans (fspans ts)
+       toks0 (fsbody ts)
+       atm (any (t \ idv? t "_Atomic") toks0)
+       _ (pin ps 'atomic (atm ? 1 ()))
+       toks (atm ? (atomtk toks0) toks0) spans (fspans ts)
        _ (? (opts 'dbg) (pins ps 'dbg 1 'dtoks toks 'dspans spans 'dcur [toks 0] 'cxls ()))
        ; a unit with no `mode(M)` or `__mode__(M)` has no mode attribute, so modeat's walk
        ; of every declaration is skipped; pfail's re-parse walks it again
@@ -3777,7 +3902,7 @@
        (bnd l) (? (atom? l) #toks (!(string? <><l)) <<l (bnd >l))
        k (snap? && two? spans && (<<spans = 0) && string? <><spans ? (bnd >spans) 0)
        kt (0 < k ? (drop k toks) ())
-       pkey [tgt dia lz (opts 'swch) (opts 'uch) (opts 'ssp)]
+       pkey [tgt dia lz (opts 'swch) (opts 'uch) (opts 'ssp) (ps 'atomic)]
        ent (0 < k ? (psfind toks k pkey) ())
        took {}
        (tops ts2 acc)
