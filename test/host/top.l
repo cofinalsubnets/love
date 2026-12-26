@@ -11,19 +11,22 @@
                        (? (charm? n && 0 < n) (drain m (acc + snip bf 0 n) ms)
                           (ms < 1) acc
                           (do (rest 20) (drain m acc (ms - 20)))))
-   ; ..or until the alt screen is raised: a key typed before the tty is raw meets a cooked line
-   (raised m acc ms) (? (has? acc "\e[?1049h") (drain m acc 300)
-                        (ms < 1) acc
-                        (raised m (drain m acc 100) (ms - 100)))
-   ; top on a 24x100 pty, each key sent whole; a function key acts on the master.
-   ; esc then q leaves any mode. answers [transcript status last-frame-text]
+   ; ..or until a whole frame past the n seen has come, for 20 s at most, and the line is quiet.
+   ; the first also says the tty is raw: a key typed before that meets a cooked line
+   (frames t) (cnt t "\e[?2026l")
+   (painted m acc n ms) (? (n < frames acc) (drain m acc 100)
+                           (ms < 1) acc
+                           (painted m (drain m acc 40) n (ms - 40)))
+   ; top on a 24x100 pty, each key sent whole; a function key acts on the master. -d 60: past
+   ; the first, a frame is a key's. esc then q leaves any mode. answers [transcript status
+   ; last-frame-text]
    (run keys args)
-    (: r (tether (cat [love "top"] args))
+    (: r (tether (cat [love "top" "-d" "60"] args))
        _ (test (two? r))
        m >r
        _ (settty m 24 100)
-       t0 (raised m "" 5000)
-       t1 (foldl (acc \ k \ ((string? k ? (say m k) (k m)), drain m acc 500)) t0 keys)
+       t0 (painted m "" 0 20000)
+       t1 (foldl (acc \ k \ ((string? k ? (say m k) (k m)), painted m acc (frames acc) 20000)) t0 keys)
        t2 (say m "\e", drain m t1 300)
        _ (say m "q")
        txt (t2 + slurp m)
@@ -126,8 +129,10 @@
    _ (still s3 9)
    _ (waitfor s3)
 
-   r17 (run [] ["-Z"])
-   (test (2 = r17 1) !(has? <r17 "PID USER"),
+   ; a refusal paints nothing: read to its end
+   r17 (tether [love "top" "-Z"])
+   t17 (slurp >r17)
+   (test (2 = <(waitfor <r17)) !(has? t17 "PID USER"),
     test_fin (),
 
     puts "test/host/top: both faces on a pty -- the plain one's frames and repaint key; the rich one's meters, colour and -C, help and pickers, a resize, kill and renice of our own sleeps, tree, filter, search, mouse sort and select, the screen and mouse put back, the refusal\n",
