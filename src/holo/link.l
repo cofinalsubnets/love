@@ -1131,7 +1131,13 @@
                     rl (? (rv && (kind = 24 || kind = 25) && string? (peep his ['got sv] ()))
                           (: wd (rle32 s (off0 + ro))
                              (kind = 24 && elem (wd & 28799) '(8195 12291) ? (le32 (wd & 4294938496 | 19)) (scare 'link-got (his ['got sv])))))
-                    gk (two? dx || two? da || charm? gs && (gp || rg || k == 'adrp21 && ad = 0))
+                    ; ..riscv's address pair, auipc and addi, an auipc and a load of the slot
+                    ri (? (charm? gs && rv && kind = 19 && ad = 0 && !(ld-rvjump? s (off0 + ro + 4)))
+                          (: a (rle32 s (off0 + ro)) b (rle32 s (off0 + ro + 4)) d (gs - (base + ro))
+                             ((b & 1044607) = (((a >> 7 & 31) << 15) | 19) ?
+                                (le32 (ld-u32 (a & 4095 | ((d + 2048) & -4096)))
+                                 + le32 (ld-u32 (((d & 4095) << 20) | (b & 1019776) | 12291))))))
+                    gk (two? dx || two? da || two? ri || charm? gs && (gp || rg || k == 'adrp21 && ad = 0))
                     ; the tombstone: every bit of the field, but -2 where -1 selects a base
                     tv ((w = 8 ? (ld-u64 -1) 4294967295) - (elem <se [".debug_ranges" ".debug_loc"] ? 1 0))
                     ; a pcrel lo reads its auipc's value: the target that lays it there
@@ -1152,7 +1158,7 @@
                          (charm? ix && !gk && nelem kind (relbox 'br)) (scare 'link-import-addr <sy)
                          ; ..riscv's pair kind is a call where a jalr ends it, or a tail's addi then a jump
                          ; through it (jalr, c.jr, c.jalr); else an address
-                         (charm? ix && rv && kind = 19 && !(ld-rvjump? s (off0 + ro + 4))) (scare 'link-import-addr <sy))
+                         (charm? ix && !gk && rv && kind = 19 && !(ld-rvjump? s (off0 + ro + 4))) (scare 'link-import-addr <sy))
                     ; an abs32 site cannot be slid by a 64-bit base
                     _ (relbox && abs32? ? (scare 'link-abs32-pie <sy))
                     ; ..nor a site in .rodata, which the startup cannot write: a -fno-pie object's
@@ -1161,6 +1167,7 @@
                     _ (ro + w <= sz ? 0 (scare 'link-oob (peep ob 'id 0)))
                     bs (? (two? ax) ax
                           (two? da) da
+                          (two? ri) ri
                           (two? ru) ru
                           (two? wx) (wx 1)
                           (k == 'tpoff) (le64 (ld-u64 (sa - tp)))
@@ -1240,8 +1247,9 @@
 
    ; the abs64 relocations across the set: the -pie table's entry count. a weak undefined's
    ; word stays zero wherever the image lands, so it has no entry
-   (ld-nabs objs)
+   (ld-nabs objs imps)
     (: defs {}
+       _ (each imps (n \ pin defs n 1))
        _ (each objs (ob \ each ^(peep ob 'nsym 0) (i \ peep (ob 'syms) i () @ sy (two? sy && 0 < sy 3 && elem (sy 1) '(1 2) && pin defs <sy 1))))
        (null? ob e) (peep (ob 'syms) (e 2) () @ sy (two? sy && sy 1 = 2 && sy 3 = 0 && !(defs <sy)))
        (foldl (\ a ob (: t (peep ld-rtab (peep ob 'mach 0) {})
@@ -1910,7 +1918,7 @@
        bsd? (elem mach '(62 183 243 3) || thumb-hosted? target)
        nb? (wx? && bsd?)
        hdrsz (ld-ehsz w32 ((wx? ? 4 1) + ?img? + ?nb? + ?tls?) (nb? ? (ld-notesz mach) 0))
-       nrel (pie ? (ld-nabs objs0) 0)
+       nrel (pie ? (ld-nabs objs0 ()) 0)
        tal (ld-tlsalign objs0)
        (lay os) (ld-script os (ld-dscript os base hdrsz pg wx? pie nrel tal) ld-homesec)
        objs (? rx? (ld-rvloop raw prep lay mach pie) (mach = 94) (ld-xtloop raw objs0 prep lay mach) objs0)
@@ -2055,10 +2063,12 @@
    ; slot the loader fills (glob_dat), and an abs64 site gets a dynamic relocation. every
    ; defined global is exported. the dynamic tables ride the data segment past the nifs,
    ; bss after them. a64, x64, and arm with its REL tables, 32-bit words and thumb stubs.
-   (ld-imports objs)
+   ; so is a weak one, bound weak: the loader leaves its slot null where nothing defines it. a
+   ; hidden one is null here, and mooncc's own marks ask nothing. bd says which, 1 strong, 2 weak
+   (ld-imports objs bd)
     (: defs {}
        (walk f) (map (ob \ map (i \ f (peep (peep ob 'syms 0) i ())) ^(peep ob 'nsym 0)) objs)
-       _ (walk (sy \ two? sy && 0 < sy 3 && elem (sy 1) '(1 2) ? (pin defs <sy 1)))
+       _ (walk (sy \ two? sy && elem (sy 1) '(1 2) && (0 < sy 3 || bd = 2 && (sy 6 & 3) != 0) ? (pin defs <sy 1)))
        (: seen {}
           (go os acc)
            (atom? os ? (rev acc)
@@ -2066,7 +2076,8 @@
                  (one i a) (peep ob 'nsym 0 <= i ? a
                               (peep (peep ob 'syms 0) i () @ sy
                                  (one (i + 1)
-                                      (sy 1 = 1 && sy 3 = 0 && !(defs <sy) && !(seen <sy)
+                                      (sy 1 = bd && sy 3 = 0 && !(defs <sy) && !(seen <sy)
+                                       && (bd = 1 || sy 2 != 6 && !(starts? <sy "__moon_"))
                                        && (nelem <sy ldsynth) && !(ld-bracket? <sy) ?
                                           (pin seen <sy 1, <sy . a) a))))
                  (go >os (one 1 acc))))
@@ -2148,7 +2159,9 @@
        (sldyn s) (<s == 'gd && string? (s 4) ? 2 1)           ; how many relocations it asks
        slat (rev (foldl (\ a s ((<a + wz * slw s) . a)) [0] slots)) slz +(map (s \ wz * slw s) slots)
        tls? (ld-tls? objs0) tal (ld-tlsalign objs0)
-       imps (filter (n \ !(elem n timps || starts? n " tls.")) (ld-imports objs0)) ni #imps
+       (impb bd) (filter (n \ !(elem n timps || starts? n " tls.")) (ld-imports objs0 bd))
+       ; a64's weak ones stay null: mooncc keeps such an address in .text, which no loader may write
+       simps (impb 1) imps (simps + (mach = 183 ? () (filter (n \ !(elem n simps)) (impb 2)))) ni #imps
        tgot {'id "<tls>" 'src "" 'secs {1 ['data 0 slz 16 'data]} 'lanes {'data [1]}
              'drops {} 'syms {} 'nsym 0 'relas () 'named () 'base {}}
        plt {'id "<plt>" 'src "" 'secs {1 ['text 0 (16 * ni) 16 'text]} 'lanes {'text [1]}
@@ -2176,7 +2189,7 @@
        dstr (o-strtab ((soname . needed) + imps + timps + map cap exps))
        (soff k) (<>dstr k)
        nn #needed
-       nrel (ld-nabs objs + +(map sldyn slots))
+       nrel (ld-nabs objs imps + +(map sldyn slots))
        ; ..the constructor and destructor arrays, for the loader to run
        ia (ld-arrx (ld-extents objs) 1) fa (ld-arrx (ld-extents objs) 2)
        arrs ((two? ia ? [[25 <ia] [27 (<>ia - <ia)]] ()) + (two? fa ? [[26 <fa] [28 (<>fa - <fa)]] ()))
@@ -2225,7 +2238,7 @@
                             [(w32 ? 17 7) ra0] [(w32 ? 18 8) (relz * nr)] [(w32 ? 19 9) relz] [30 (!exe && any (s \ <s == 'ie) slots ? 24 8)]]   ; bind now; static tls
                          + arrs + (exe ? [[0x6ffffffb 0x8000000]] ()) + [[0 0]])))
        dsym (catall ([(ld-zeros symz)]
-                     + map (k \ symf (soff (1 + nn + k)) 1 2 0 0 0) ^ni
+                     + map (k \ symf (soff (1 + nn + k)) (k < #simps ? 1 2) 2 0 0 0) ^ni
                      + map (k \ symf (soff (1 + nn + ni + k)) 1 6 0 0 0) ^nti
                      + o-mapi (\ k e (symf (soff (1 + nn + ni + nti + k)) (e 1) (e 2)
                                               (? (e 2 = 6) 16 (e 3 < t1) 1 (e 3 < o1) 2 (e 3 < dend) 3 11)

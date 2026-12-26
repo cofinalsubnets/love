@@ -2596,6 +2596,38 @@ done
 printf 'int z = 42; int *volatile p = &z;\nint main(void) { return *p; }\n' > "$ho/.wk.c"
 moonrun -pie -o "$ho/.wk" "$ho/.wk.c" > /dev/null 2>&1 || fail "mooncc -pie with an address in its data"
 wkrun "a -pie program's address in data, no libc asked for"
+# a weak symbol the link does not define is the loader's to answer: a library's own reached, one
+# nowhere null, in a program and in a library, from our object and other compilers'.
+# wkdyn ISA LOADER HOSTCC CLANGTARGET RUN..
+wkdyn() {
+  wt=$1 wl=$2 wh=$3 wc=$4; shift 4
+  for o in 0 2; do for k in ours "$wh" clang; do
+    case "$k" in
+      ours) moonrun -t $wt -fpic -O$o -c -o "$ho/.wd.o" test/cc/got/weakdyn.c > "$ho/.wd.log" 2>&1 ;;
+      clang) command -v clang > /dev/null || { gate_partly "  (weak: no clang)"; continue; }
+             clang --target=$wc -O$o -w -fPIC -c -o "$ho/.wd.o" test/cc/got/weakdyn.c > "$ho/.wd.log" 2>&1 ;;
+      *) $k -O$o -w -fPIC -c -o "$ho/.wd.o" test/cc/got/weakdyn.c > "$ho/.wd.log" 2>&1 ;;
+    esac
+    [ $? -eq 0 ] || { cat "$ho/.wd.log" >&2; fail "weak import: $wt $k -O$o could not build weakdyn.c"; }
+    moonrun -t $wt -dynamic-linker $wl -o "$ho/.wd" test/cc/got/weakdynmain.c "$ho/.wd.o" -l:libc.so.6 > "$ho/.wd.log" 2>&1 \
+      || { cat "$ho/.wd.log" >&2; fail "weak import: $wt $k -O$o's object did not link -dynamic-linker"; }
+    "$@" "$ho/.wd"; a=$?
+    [ $a -eq 42 ] || fail "weak import: $wt $k -O$o's object in a program (got $a want 42)"
+    moonrun -t $wt -shared -o "$ho/libwd.so" "$ho/.wd.o" -l:libc.so.6 > "$ho/.wd.log" 2>&1 \
+      || { cat "$ho/.wd.log" >&2; fail "weak import: $wt $k -O$o's object did not link -shared"; }
+    $wh -w -o "$ho/.wd" test/cc/got/weakdynmain.c "$ho/libwd.so" -Wl,-rpath,"$PWD/$ho" || fail "weak import: $wh could not link our library"
+    "$@" "$ho/.wd"; a=$?
+    [ $a -eq 42 ] || fail "weak import: $wt $k -O$o's object in our library (got $a want 42)"
+  done; done
+}
+wkdyn x64 /lib64/ld-linux-x86-64.so.2 "$cc_g" x86_64-linux-gnu env
+# ..arm's, with no loader here to run it: each weak name bound weak, its slot and its word the loader's
+printf 'extern int f(int) __attribute__((weak));\nextern int v __attribute__((weak));\nint *p = &v;\nint g(void) { return f ? f(1) : &v == p; }\n' > "$ho/.wd.c"
+moonrun -t t32a -fpic -shared -o "$ho/libwda.so" "$ho/.wd.c" -l:libc.so.6 > "$ho/.wd.log" 2>&1 || { cat "$ho/.wd.log" >&2; fail "weak import: arm -shared"; }
+o=$(readelf -W --dyn-syms "$ho/libwda.so" | awk '$5 == "WEAK" && $7 == "UND" {print $8}' | sort | tr '\n' ' ')
+[ "$o" = "f v " ] || fail "weak import: arm's weak dynamic symbols are '$o'"
+o=$(readelf -W -r "$ho/libwda.so" | awk '/R_ARM/ {print $3, $5}' | sort | tr '\n' ' ')
+[ "$o" = "R_ARM_ABS32 v R_ARM_GLOB_DAT f R_ARM_GLOB_DAT v " ] || fail "weak import: arm's relocations are '$o'"
 # ..musl's loader is its libc, and its start takes glibc's leading arguments
 if [ -e /lib/ld-musl-x86_64.so.1 ]; then
   moonrun -dynamic-linker /lib/ld-musl-x86_64.so.1 -o "$ho/.dynmu" "$ho/.dyn.c" -l:libc.so > /dev/null 2>&1 || fail "mooncc -dynamic-linker musl"
@@ -2629,10 +2661,13 @@ if command -v qemu-riscv64 > /dev/null && [ -e /usr/riscv64-linux-gnu/lib/ld-lin
   moonrun -t rv64 -dynamic-linker $rl -o "$ho/.dynrvm" "$ho/.dynmain.c" -l:libc.so.6 > /dev/null 2>&1 || fail "mooncc -t rv64 -dynamic-linker dlopen"
   qemu-riscv64 -L /usr/riscv64-linux-gnu "$ho/.dynrvm" "$PWD/$ho/libdynrv.so"; a=$?
   [ $a -eq 42 ] || fail "an rv64 -shared object dlopened: plt import, abs64 import, relative (got $a want 42)"
-  printf '#include <string.h>\nint main(void){unsigned long (*q)(char const *) = strlen; return (int) q("ab");}\n' > "$ho/.dynaddr.c"
-  moonrun -t rv64 -dynamic-linker $rl -o /dev/null "$ho/.dynaddr.c" -l:libc.so.6 2>&1 | grep -q "link-import-addr" || fail "an rv64 import's address was not refused"
+  printf '#include <string.h>\nint main(void){unsigned long (*volatile q)(char const *) = strlen; return (int) q("ab") + 40 * (q == strlen);}\n' > "$ho/.dynaddr.c"
+  moonrun -t rv64 -dynamic-linker $rl -o "$ho/.dynaddr" "$ho/.dynaddr.c" -l:libc.so.6 > /dev/null 2>&1 || fail "an rv64 import's address did not link"
+  qemu-riscv64 -L /usr/riscv64-linux-gnu "$ho/.dynaddr"; a=$?
+  [ $a -eq 42 ] || fail "an rv64 import's address (got $a want 42)"
   # gcc's -fPIC objects: an address through the got, the loader's slot for an import, the link's own else
   if command -v riscv64-linux-gnu-gcc > /dev/null; then
+    wkdyn rv64 $rl riscv64-linux-gnu-gcc riscv64-linux-gnu qemu-riscv64 -L /usr/riscv64-linux-gnu
     rvrun() { env -i A=1 qemu-riscv64 -L /usr/riscv64-linux-gnu "$1"; a=$?; [ $a -eq 42 ] || fail "rv64 got: $2 (got $a want 42)"; }
     cat > "$ho/.rvenv.c" <<'EOF'
 extern char **environ; unsigned long strlen(const char *); extern int nope __attribute__((weak));
