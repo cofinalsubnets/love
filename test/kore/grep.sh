@@ -119,6 +119,8 @@ both "grep -L" grep -L foo "$R/t/a/x.c" "$R/t/c/z.txt" "$R/s"
 both "grep -f" grep -f "$R/p" "$R/s"
 both "grep -f empty" grep -f "$R/e" "$R/s"
 both "grep -e -f" grep -e foo -f "$R/p" "$R/s"
+printf 'a\0b\nab\n\0\n' > "$R/n"
+for p in 'a.b' 'a[^x]b' 'a[[:cntrl:]]b' 'a\Wb' 'a\Sb' 'a\wb' '^.$' 'a.*b'; do both "grep -a '$p' over a nul" grep -a "$p" "$R/n"; done
 korerun grep -s foo "$R/nosuch" > "$o" 2>&1; r=$?; [ $r -eq 2 ] && [ ! -s "$o" ] || fail "kore grep -s (rc $r)"
 rm -rf "$R"
 echo "kore: grep (BRE + ERE batteries + the clustered flag matrix GNU-identical, the exit triple, egrep/fgrep) ok"

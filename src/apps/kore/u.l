@@ -162,8 +162,27 @@
           (fits a) (l - a)
           (fits b) (l - b)
           (charm? so) (l - min a b)))
-   (udate s now zf)
+   (udate s now zf) (udaten s now zf @ v (v = () ? v ((v - umod v 1000000) // 1000000)))
+   ; the remainder that is never negative
+   (umod a b) (a % b @ r (r < 0 ? (r + b) r))
+   ; the same moment in nanoseconds. a fraction, .5 or ,5, is a second's alone
+   (udaten s now zf)
     (: day 86400000
+       ; figures past the point -> nanoseconds, the tenth and on dropped, or () where there are none
+       (nano f) (udigs? f ? (unum (snip (f + "000000000") 0 9)))
+       ; [-]S.F -> [seconds ns], both signed; under 0 a dropped figure still counts, as GNU floors
+       (fsec w) (w @ (a + "." + f)
+                   (uint a @ q
+                      (charm? q && udigs? f ?
+                         (w 0 = 45 ? [q (0 - nano f - (9 < #f && unum (snip f 9 #f) ? 1 0))] [q (nano f)])))
+                   ())
+       ; H:M:S.F and what follows it -> [(H:M:S and the rest) ns]
+       (ftime w) (w @ (a + "." + r)
+                    (: n #r (g i) (i < n && digit? (r i) ? (g (i + 1)) i) k (g 0)
+                       (#(usplit 58 a) = 3 && 0 < k ? [(a + snip r k n) (nano (snip r 0 k))]))
+                    ())
+       ; a comma between two figures is a point
+       (points l) (foldl (\ a b (a + (0 < #a && 0 < #b && digit? (a (#a - 1)) && digit? (b 0) ? "." " ") + b)) <l >l)
        here (now + 1000 * <(zf (now // 1000)))     ; now, on the zone's wall clock
        units {"sec" 1000 "second" 1000 "min" 60000 "minute" 60000 "hour" 3600000 "day" day
               "week" (7 * day) "fortnight" (14 * day) "month" 'm "year" 'y}
@@ -188,21 +207,26 @@
                       (charm? h && charm? m && charm? sc && 0 <= h < 24 && 0 <= m < 60 && 0 <= sc < 61 ? [h m sc z]))))
        ; the words, a date and its time split at a T
        ws (foldl (\ l w (w @ ((d && 0 < #d && isod d) + "t" + tm) (l + [d tm]) (l + [w])))
-                 () (words (lower (replace s "," " "))))
-       st {'d () 't () 'at () 'ms 0 'dy 0 'mo 0 'last () 'ok 1 'wd 0 'ydef 0}
+                 () (words (lower (points (usplit 44 s)))))
+       st {'d () 't () 'at () 'ms 0 'dy 0 'mo 0 'last () 'ok 1 'wd 0 'ydef 0 'ns 0}
        (zoned _) (two? (st 't) && charm? (st 't 3))
        (rel q k) ((? (k = 'm) (pin st 'mo (st 'mo + q)) (k = 'y) (pin st 'mo (st 'mo + 12 * q))
                         (k % day = 0) (pin st 'dy (st 'dy + q * k)) (pin st 'ms (st 'ms + q * k))) @ v
-                    (pin st 'last [q k]))
+                    (pin st 'last [q k 0]))
+       (nudge v) (pin st 'ns (st 'ns + v))
        (go l)
         (atom? l ? 0
-         (: w <l n2 (two? >l ? <>l) iv (uint w) u (n2 ? (unit n2))
+         (: w <l n2 (two? >l ? <>l) iv (uint w) u (n2 ? (unit n2)) fw (fsec w) ft (ftime w)
             (? (w 0 = 64 && charm? (uint (snip w 1 #w))) (pin st 'at (1000 * uint (snip w 1 #w)), go >l)
+               (w 0 = 64 && two? (fsec (snip w 1 #w)))
+                (fsec (snip w 1 #w) @ q (pin st 'at (1000 * <q), nudge <>q, go >l))
+               (two? ft) (nudge <>ft, go (<ft . >l))
+               (two? fw && u = 1000) (rel <fw 1000, nudge <>fw, pin st 'last [<fw 1000 <>fw], go >>l)
                (w = "now" || w = "today") (go >l)
                (w = "yesterday") (rel -1 day, go >l)
                (w = "tomorrow") (rel 1 day, go >l)
                (w = "ago") (st 'last @ q
-                              (q ? (rel (-2 * <q) <>q) 0, pin st 'last (), go >l))
+                              (two? q ? (rel (-2 * <q) <>q, nudge (-2 * q 2)) 0, pin st 'last (), go >l))
                (wkday? w) (pin st 'wd 1, go >l)
                (st 'ydef && charm? iv && !u && 999 < iv) (st 'd @ d (pins st 'd [iv (d 1) (d 2)] 'ydef 0, go >l))
                ; a signed number just after a time is its zone, as GNU reads it: +1, +0130
@@ -251,7 +275,7 @@
                 (moved && !named) (wall - (here - now))
                 moved (ulocal zf wall (1000 * <(zf (at // 1000))))
                 at))) @ base
-           (charm? base ? (base + st 'ms)))))
+           (charm? base ? ((base + st 'ms) * 1000000 + st 'ns)))))
    ; -- backslash escapes, printf's and echo -e's --
    ; the escape whose letter is at s k -> (text next) | 'stop for \c. %b's and echo's
    ; octal may lead with a 0 (\0NNN, b?); the format's is \NNN alone. who names a refusal

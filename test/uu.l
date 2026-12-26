@@ -890,7 +890,7 @@
    (funextsec nat (lam n nat) (lam n (add n 0)) (lam n n) natplusr0)))
 
 ; the girard canary: under type-in-type, but_seriously_the_world_explodes : empty checks.
-; it runs with universes off; with them on, wfs_wf_t is refused (the laws past hear)
+; it runs with universes off; with them on, the_world_explodes is refused (test/uulevel.l)
 (: canary-univ (univ 0))
 ; formers and the nat_rect tower stay transparent (descent's type must compute); proofs Qed
 (test
@@ -2227,26 +2227,21 @@
  ('rejected = rejects (z \ defn uu-skip-badp (total2 x nat bool) (tpair 0 7)))
  ('accepted = rejects (z \ defn uu-good (paths nat 2 2) (idpath 2))))
 
-; universes: a type holds only smaller ones, so the canary's wfs within itself is refused
+; universes: a type holds only smaller ones
 (: univ-was (univ 1))
 (test
- (defn uwfs (pi Flse UU UU) (lam Flse (total2 T UU (wf Flse T))))
- ('rejected = rejects (z \ defn uwfs_t (pi Flse UU (uwfs Flse)) (lam Flse (tpair (uwfs Flse) (wfs_wf Flse)))))
  ('rejected = rejects (z \ defn uu-uu0 (UU 0) (UU 0)))
  ('accepted = rejects (z \ defn uu-uu01 (UU 1) (UU 0)))
  ; a cite takes fresh levels: uidf applies at its own type, a level up
  (defn uidf (pi T UU x T T) (lam T x x))
  ('accepted = rejects (z \ defn uidf-self (pi T UU x T T) (uidf (pi T UU x T T) uidf))))
 (univ univ-was)
-; a vc's levels go once it is checked, and what a path through them implied stays
-(: ufresh (uu 'ufresh) ule (uu 'ule) ucommit (uu 'ucommit) ucompact (uu 'ucompact)
-   ureset (uu 'ureset) ulive (uu 'ulive))
+; levels: a definition's constraints are its own graph, the least levels none under zero
+(: ufresh (uu 'ufresh) ule (uu 'ule) ucommit (uu 'ucommit) ureset (uu 'ureset))
 (test
- (: n (ulive 0) _ (defvc uu-lv-vc (pi T UU (pi x T T)) (lam T (lam x x))) (n = ulive 0))
- (: _ (ureset 'uu-lv-ab) a (ufresh 0) b (ufresh 0) _ (ucommit 'uu-lv-ab)
-    _ (ureset 'uu-lv-d) d (ufresh 0) _ (ule a d) _ (ule ['lv (d 1) 1] b) _ (ucompact () (ucommit 'uu-lv-d))
-    ('accepted = rejects (z \ (ureset 'uu-lv-ok, ule a b, ucommit 'uu-lv-ok))
-     && 'rejected = rejects (z \ (ureset 'uu-lv-no, ule b a, ucommit 'uu-lv-no)))))
+ (: a (ufresh 0) ('rejected = rejects (z \ (ureset 'uu-lv-old, ule a 1, ucommit 'uu-lv-old))))
+ ('accepted = rejects (z \ (ureset 'uu-lv-ok, ufresh 0 @ a (ufresh 0 @ b (ule ['lv (a 1) 1] b, ule b 1, ucommit 'uu-lv-ok)))))
+ ('rejected = rejects (z \ (ureset 'uu-lv-no, ufresh 0 @ a (ufresh 0 @ b (ule ['lv (a 1) 1] b, ule b 0, ucommit 'uu-lv-no))))))
 ; --- conv in pairs: a mixed-up env or de bruijn level would accept a bad proof
 ; --- silently. each negative needs its accepted twin ---
 (test
@@ -2285,3 +2280,25 @@
  (elq uu-nc2 (pi h (paths bool true false) (paths nat 1 2)) (lam h (noconf h)))
  (elq uu-nc3 (pi x nat t (list nat) h (paths (list nat) (lcons nat x t) (lnil nat)) (paths nat x 0)) (lam x t h (noconf h)))
  ('el-noconf-same = trap (_ \ elq uu-nc4 (pi a nat b nat h (paths nat (succ a) (succ b)) empty) (lam a b h (noconf h))) 0 (a \ b \ a)))
+
+; --- two uses of one name match by their operands first, and by their values where that fails ---
+(test
+ (defq uu-op-and (pi a bool b bool ha (paths bool a true) hb (paths bool b true) (paths bool (andb a b) true))
+   (lam a b ha hb (transportf bool (lam q (paths bool (andb q b) true)) true a (pathsinv0 bool a true ha) hb)))
+ ; andb true (andb x y) is andb x y, so the holes are x and y
+ (elq uu-op1 (pi x bool y bool hx (paths bool x true) hy (paths bool y true) (paths bool (andb true (andb x y)) true))
+   (lam x y hx hy (uu-op-and _ _ hx hy)))
+ (defn uu-op-f (pi a nat b nat nat) (lam a b (add b a)))
+ (defq uu-op-l (pi x nat (paths nat (uu-op-f x 1) (succ x))) (lam x (idpath (succ x))))
+ ; the operands say x is y and then disagree: what they solved is forgotten, and x is succ y
+ (elq uu-op2 (pi y nat (paths nat (uu-op-f y 2) (succ (succ y)))) (lam y (uu-op-l _))))
+
+; --- an operand only a branch reads is worked out where the branch is taken: laid ahead, uu-lz1 takes 2 ** 60 steps ---
+(test
+ (defn uu-lz-t (pi n nat b bool bool)
+   (lam n (nat_rect (lam q (pi b bool bool)) (lam b b) (lam j ih b (lif bool b true (andb (ih b) (ih (negb b))))) n)))
+ (defq uu-lz1 (paths bool (uu-lz-t 60 true) true) (idpath true))
+ (defn uu-lz-i (pi b bool x nat y nat nat) (lam b x y (bool_rect (lam q nat) x y b)))
+ (3 = vof 0 '(uu-lz-i true (add 1 2) (add 5 5)))
+ (10 = vof 0 '(uu-lz-i false (add 1 2) (add 5 5)))
+ ('uu-idpath-mismatch = trap (_ \ defq uu-lz2 (paths nat (uu-lz-i false 3 (add 5 5)) 3) (idpath 3)) 0 (a \ b \ a)))

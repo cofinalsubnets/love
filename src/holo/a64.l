@@ -612,6 +612,12 @@
    (a64-la d label)    (rn d @ dn
                           [(fix 4 'adrp21 label (a64-fw 'adrp [(ax dn)]))
                             (fix 4 'addlo12 label (a64-word 'add [(ax dn) (ax dn) (aim 0)]))])
+   ;; tpa: this thread's copy of a thread-local, local exec: the offset's halves past tpidr_el0
+   ;; (R_AARCH64_TLSLE_ADD_TPREL_HI12, _LO12_NC)
+   (a64-tpa d label)
+    (rn d @ dn
+       (: w (a64-word 'add [(ax dn) (ax dn) (aim 0)])
+          (a64-mrs d 'tpidr_el0 + [(fix 0 ['elf 549] label 0)] + le32 (w | 0x400000) + [(fix 0 ['elf 551] label 0)] + le32 w)))
    ;; lar: adr, byte pc-relative (+-1MB), right at any load address -- adrp is right only when
    ;; the image loads page-aligned, which a code blob in a runtime mapping is not
    (a64-lar d label)   [(fix 4 'adr21 label (a6fwx 'adr (rn d)))]
@@ -1040,7 +1046,7 @@
           ('ldxb . a64-ldxb) ('ldxh . a64-ldxh) ('stxb . a64-stxb)
           ('ldsdx . a64-fldx) ('stsdx . a64-fstx) ('ldssx . a64-fldsx) ('stssx . a64-fstsx)
           ('cmov . a64-cmov)
-          ('call . a64-call) ('la . a64-la) ('lar . a64-lar) ('lia . a64-lia)
+          ('call . a64-call) ('la . a64-la) ('tpa . a64-tpa) ('lar . a64-lar) ('lia . a64-lia)
           ('movsd . a64-fmov) ('movapd . a64-fmov) ('movss . a64-fmov)
           ('addsd . a64-fp3op 'addsd) ('subsd . a64-fp3op 'subsd)
           ('mulsd . a64-fp3op 'mulsd) ('divsd . a64-fp3op 'divsd)

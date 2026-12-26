@@ -587,6 +587,16 @@ echo "$lout" | grep -q "rc=42" || fail "uvsi exit -- got: $lout"
 
 echo "$t: UV-siginfo -- one SA_SIGINFO record read the same on both kernels"
 
+# uvtl: thread-locals, the first thread's laid by moonlibc's start through each kernel's own call,
+# and four threads' where the kernel gives them
+case $arch in x64|a64|rv64) ta= ;; *) ta=-DTlsAlone ;; esac
+moon0 $mt $ta test/cc/tls/own.c test/cc/tls/far.c -o "$d/uvtl" || fail "uvtl: the default-lane compile"
+lout=$(run "$d/uvtl"; echo "rc=$?")
+fout=$($box 'cat > /tmp/uvtl && chmod +x /tmp/uvtl && /tmp/uvtl; echo "rc=$?"' < "$d/uvtl") \
+  || fail "uvtl: the box could not take or run it"
+[ "$lout" = "rc=0" ] && [ "$fout" = "rc=0" ] || fail "uvtl: thread-locals read wrong -- linux[$lout] $os[$fout]"
+echo "$t: UV-thread-locals -- each thread's own on both kernels"
+
 # uvth: threads -- thr_new and _umtx_op on freebsd, _lwp_create and __futex on netbsd, clone
 # on linux: four threads count under a mutex and a condition, each its own self, joined, and a
 # timed wait that times out. the BSDs thread on the 64-bit ISAs

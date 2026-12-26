@@ -23,7 +23,7 @@
         printf-main ps-main pwd-main pwdx-main ranlib-main readlink-main realpath-main rebre refind refold renice-main
         rem rev-main rmdir-main rm-main sed-main seq-main sha1sum-main sha224sum-main sha256sum-main
         sha384sum-main sha512sum-main b2sum-main sum-main shuf-main size-main sleep-main
-        sort-main sparse split-main srun stat-main strip-main stty-main microcom-main sync-main reboot-main df-main time-main tac-main tail-main
+        sort-main sparse split-main stat-main strip-main stty-main microcom-main sync-main reboot-main df-main time-main tac-main tail-main
         tee-main test-main top-main
         touch-main lift-main tr-main true-main truncate-main tsort-main uatoi ubase uclk ucopy udiff udirp ujoin
         umount-main mkswap-main swapon-main swapoff-main sysctl-main uname-main unexpand-main uniq-main unlink-main uptime-main
@@ -1196,7 +1196,7 @@
     'grep "usage: grep [-acEFhHiLlnoqrRsvwx] [-e PAT] [-f FILE] [-m N] [-A N] [-B N] [-C N] [--include=GLOB] [--exclude=GLOB] PATTERN [FILE..]"
     'egrep "usage: egrep [grep's flags] PATTERN [FILE..]   (grep -E)"
     'fgrep "usage: fgrep [grep's flags] PATTERN [FILE..]   (grep -F)"
-    'sed "usage: sed [-nErs] [-i[SUFFIX]] [-e SCRIPT].. [-f FILE].. SCRIPT [FILE..]"
+    'sed "usage: sed [-nErsuz] [-i[SUFFIX]] [-l N] [-e SCRIPT].. [-f FILE].. SCRIPT [FILE..]"
     'lex "usage: lex [-m MODULE] [-n NAME] SPEC"
     'yacc "usage: yacc [-m MODULE] [-n NAME] SPEC"
     'awk "usage: awk [-F FS] [-v var=val].. PROGRAM [FILE..]  |  awk .. -f PROGFILE.. [FILE..]"

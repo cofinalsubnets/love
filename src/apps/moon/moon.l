@@ -182,7 +182,8 @@
         + map (n \ "__GCC_HAVE_SYNC_COMPARE_AND_SWAP_\(n)") ws))
    ; C11's conditional features (6.10.8.3): an absence only where it refuses; u"" is utf-16, U"" utf-32
    (featdefs tgt)
-    ('("__STDC_NO_THREADS__=1" "__STDC_UTF_16__=1" "__STDC_UTF_32__=1")
+    ('("__STDC_UTF_16__=1" "__STDC_UTF_32__=1")
+     + (elem tgt '(x64 a64 i386 rv64 rv32 t32a mips) ? () '("__STDC_NO_THREADS__=1"))
      + (elem 1 (atomws tgt) ? () '("__STDC_NO_ATOMICS__=1"))   ; a byte's rmw is what the rest lack
      + (tgt = 'avr ? '("__STDC_NO_COMPLEX__=1") ()))
    ; gcc's <stdint>/<limits>/<float.h> predefines, forked on word width and wchar, each gcc's
@@ -579,9 +580,16 @@
        (tgt != 'a64 || !(two? wu) ? fs (catall (map (f \ (la? f ? [['align 8] ['lia (f 1) (f 2)]] [f])) fs))))
    ; arm under -fpic: an address this unit lays is pc-relative, movw/movt from the pc an add
    ; reads; any other is its got slot's word, pooled as R_ARM_GOT_PREL (-8 counts the word to
-   ; the add's pc) and loaded, which the link makes a nop where it lays the name itself
+   ; the add's pc) and loaded, which the link makes a nop where it lays the name itself. a
+   ; thread-local's offset is pooled too (R_ARM_TLS_LE32), the thread pointer added
    (picla tgt pc laid fs)
-    (? !pc fs
+    (? (any (f \ two? f && <f = 'call && f 1 = 'tgd && two? >>f) fs)
+        (picla tgt pc laid (catall (map (f \ (two? f && <f = 'call && f 1 = 'tgd && two? >>f ? (tgd tgt (f 2) laid) [f])) fs)))
+       (thumb-hosted? tgt && any (f \ two? f && <f = 'tpa) fs)
+        (picla tgt pc laid (catall (map (f \ (? (two? f && <f = 'tpa)
+                                                [['align 4] ['lapool (f 1)] ['raw [['fix 4 ['elf 108] (f 2) 0]]] ['addtp (f 1)]]
+                                                [f])) fs)))
+       !pc fs
        (thumb-hosted? tgt) (catall (map (f \ (? !(two? f && <f = 'la) [f]
                                          (peep laid (lkey (f 2)) 0) [('lap . >f)]
                                          [['align 4] ['lapool (f 1)] ['raw [['fix 4 'gotprel (f 2) -8]]]
@@ -590,6 +598,17 @@
        (tgt = 'i386) (pic386 fs)
        fs)
    (lkey x) (string? x ? (intern x) x)
+   ; a thread-local's address asked of the loader, in the return register: x64's 16 bytes of
+   ; general dynamic, a64's descriptor call, riscv's and arm's general dynamic
+   (tgd tgt l laid)
+    (tgt @
+       'x64 [['raw [102 72 141 61 ['fix 4 '(elf 19) l -4] 102 102 72 232 ['fix 4 '(elf 4) '__tls_get_addr -4]]]]
+       'a64 [['raw (catall (map ([k w] \ (? k [['fix 0 ['elf k] l 0]]) + map (i \ w >> 8 * i & 255) ^4)
+                             [[562 0x90000000] [563 0xf9400001] [564 0x91000000] [569 0xd63f0020] [0 0xd53bd041] [0 0x8b000020]]))]]
+       'rv64 (: n (peep laid " gd" 0) _ (pin laid " gd" (n + 1))
+                [['label (name ".L0 gd\(n)")]
+                 ['raw [['fix 0 '(elf 22) l 0] 23 5 0 0 ['fix 4 'plo12i l 0x50513]]] '(call __tls_get_addr)])
+       [['align 4] '(lapool r0) ['raw [['fix 4 '(elf 104) l -8]]] '(addpc r0) '(call __tls_get_addr)])
    ; the names a unit's forms lay, as picla asks them
    (laidin ns fss)
     (: t (foldl (\ t n (pin t (lkey n) 1)) {} ns)
@@ -649,11 +668,11 @@
    ; which names the others by index: (base name enc size) (ptr size j) (arr j n) (struct name size
    ; members union?) (decl name) (fn j) (unspec name) (enum name j size ((name value)..)), j () for
    ; void, an untagged enum's name (); a member (name j off), a bit-field's (name j off bitoff width).
-   ; vars ((name j external?)..) the unit's globals, sigs a function's (ret ((param j)..)) by name,
+   ; vars ((name j external?)..) the unit's globals less its thread-locals, which have no one address, sigs a function's (ret ((param j)..)) by name,
    ; lv its scopes (gen's dlfin) by name, the types by index. ed: what parse's enum seam erased
    ; (elay), so an enum keeps its own type; a local takes its declared one only where its function
    ; declared that name once, and the type gen laid is that one's erased
-   (dwtys w stag0 ast0 svars sigs0 lv ed)
+   (dwtys w stag0 ast0 svars sects sigs0 lv ed)
     (: ast (two? ed ? (ed 0) ast0) stag (two? ed ? (ed 1) stag0) sigs (two? ed ? (ed 2) sigs0)
        its (two? ed ? (ed 3) {}) lts (two? ed ? (ed 4) {})
        (lty fn in n ty) (peep (peep lts (two? in ? <in fn) {}) n () @ () ty 'clash ty
@@ -679,7 +698,7 @@
            (enty? ty) ['enum (string? (ty 1) ? <(split "#" (ty 1))) (ix (ty 2)) (peep base (ty 2) [0 0 0] 2) (peep its (ty 1) ())]
            (peep base ty () @ () ['unspec (show ty)] b ('base . b)))
        fs (ast 1)
-       vs (catmap (f \ f @ ('gdecl ds) (map (d \ [<d (ix (d 1)) !(peep svars <d 0)]) (filter (d \ !(fn? (d 1))) ds)) _ ()) fs)
+       vs (catmap (f \ f @ ('gdecl ds) (map (d \ [<d (ix (d 1)) !(peep svars <d 0)]) (filter (d \ !(fn? (d 1)) && sects <d != ".tdata") ds)) _ ()) fs)
        sg (foldl (\ t f (f @ ('fn . nm . ps . _) (pin t nm [(ix <(peep sigs nm ['void])) (map (p \ [<p (ix (p 1))]) ps)
                                                           (f 3 @ ('blk (('loc . fl . ln . _) . _)) [fl ln] _ ())]) _ t)) {} fs)
        lt (foldl (\ t f (pin t <f [(map ([k par bs in sp] \ [k par (map ([n h ty] \ [n h (ix (lty <f in n ty))]) bs) in sp]) (f 1)) (f 2)])) {} lv)
@@ -726,7 +745,7 @@
                  asmax [(at 2 + asmlocs <at) (5 < #at ? (at 5) ()) (6 < #at ? (at 6) ())
                           ((7 < #at && (dotS? src || dots? src) ? (at 7 0) ()) + mark) (7 < #at ? (at 7 1) ())
                           ; -g: the unit, its dir, whether .eh_frame serves its unwind, and its types
-                          (dbg ? [src (cwd 0) (ua || us) (dwtys (hf tgt 'w64 ? 8 4) stag ast svars sigs dlv edbg)])
+                          (dbg ? [src (cwd 0) (ua || us) (dwtys (hf tgt 'w64 ? 8 4) stag ast svars sects sigs dlv edbg)])
                           ; the asm's .cfi_ frames, its .loc rows, its file name and commons
                           (8 < #at ? (at 8) ()) (9 < #at ? (at 9) ()) (10 < #at ? (at 10) ())]
                  ; arm32 has no local func symbols
@@ -852,8 +871,11 @@
            ("\t.section \(nm),\"\(fl)\",\(at)\(ty)" + (0 < (f & 16) ? ",\(show (h 8))" "") + "\n"
             + "\t.p2align \(show (log2 (h 7)))\n.Lsec\(i):\n" + join "" (go 0 () ())))
        keep (filter (i \ (secs i) 1 @ t (!(elem t [0 2 3 4 9 17]) && sname (secs i) != ".shstrtab")) ^shn)
-       ; a weak name defined nowhere here is still weak
-       weak (catmap (y \ y 2 = 0 && ((y 1) >> 4) = 2 ? ["\t.weak \(y 0)\n"] ()) syms)
+       ; a weak name defined nowhere here is still weak, and a thread-local one still that
+       weak (catmap (y \ (? (y 2 != 0) ()
+                                 (((y 1) >> 4) = 2) ["\t.weak \(y 0)\n"]
+                                 (((y 1) & 15) = 6) ["\t.type \(y 0),\(at)tls_object\n"]
+                                 ())) syms)
        (join "" (weak + map sect keep)))
    (cc-obj src dst (t @ {'tgt tgt}))
     (pin cppdeps 'l (), pin asmtx 'on (t 'S), pin asmtx 'l (),
@@ -1471,15 +1493,15 @@
                     (elf-flat (cc-objbytes src (rtflags tgt os vb is ds))))])
    ; every member compiled, ready to index -- our own sources reaching only our own headers.
    (rtmems home tgt os vb) (map (rtmem1 tgt os vb) (rtplan home tgt os vb))
-   (rtpull srcs tgt os nostd vb bare rtd)
+   (rtpull srcs tgt os nostd vb bare rtd pie)
     (: mach (hf tgt 'em)
        ; crt0's __love_start is weak, so a runtime in reach owes its own outright when the set owes
        ; the runtime anything or lays a constructor: nothing else pulls it. a set that owes nothing
        ; runs crt0's tail alone. a bare link has no crt0 to call it. a thread template owes it
-       ; regardless, for the first thread's copy. a set with a strong one of its own (a board's startup) owes none
+       ; regardless, for the first thread's copy, and a pie for the slide of its data's addresses. a set with a strong one of its own (a board's startup) owes none
        lg (ldledger srcs mach) dt <lg
        home (!nostd && mhome ())
-       owed (!(lg 3 "__love_start") && (lg 2 || (two? <>lg || lg 4) && !bare && !nostd && (string? home || vb))
+       owed (!(lg 3 "__love_start") && (lg 2 || (two? <>lg || lg 4 || pie) && !bare && !nostd && (string? home || vb))
              ? ("__love_start" . <>lg) <>lg)
        ; -nostdlib: no runtime, so an owed nom is undefined
        _ (nostd && two? owed && undie owed)
@@ -1653,14 +1675,16 @@
        ; line named is what the link meant, and the implicit one is the fallback.
        lib (all + arload all ars tgt)
        ; a shared object pulls no runtime: what it owes it imports, from the -l libraries
-       set (so || dx ? lib (lib + rtpull lib tgt os nostd vb (arm? || av) (t 'rtd)))
+       set (so || dx ? lib (lib + rtpull lib tgt os nostd vb (arm? || av) (t 'rtd) pie))
        prod "love \(<(usplit 43 love-version))"
        ; an image past its chip's room is the program's refusal, not an internal one
        ps (? av (trap (_ \ ldbare32 tgt runs set () relo gc) 0
                       (a \ b \ (a = 'link-overfull ? (udie 1 "cc: the image overfills \(dev)'s \((b 0) < 0x800000 ? "flash" "RAM"): \(b 1) bytes, room for \(b 2)")
                                   (scare a b))))
              arm? (ldbare32 tgt runs set () relo gc)
-             (so || dx) (ldshared tgt (last (usplit 47 dst)) (map (l \ l @ (":" + f) f "lib\(l).so") libs) set prod (dx ? ip ()) (elem 'sfp xk))
+             (so || dx) (trap (_ \ ldshared tgt (last (usplit 47 dst)) (map (l \ l @ (":" + f) f "lib\(l).so") libs) set prod (dx ? ip ()) (elem 'sfp xk)) 0
+                          (a \ b \ (a = 'link-tls-exec ? (udie 1 "cc: the thread-local '\(b)' is reached as a program's own: compile it with -fpic for a -shared object")
+                                      (scare a b))))
              (ldlink tgt pie org set prod rdme (elem 'sfp xk) gc))
        ; the ei_osabi brand is ldlink's, so kore's `ld` and this driver agree
        nw (ld-write dst ps)
@@ -2103,6 +2127,8 @@
        ; an arm exe under a system loader is a pie: absolute movw/movt in its text could not slide
        _ (string? (f 'ip) && thumb-hosted? (f 'tgt) && !(f 'pic) &&
           (f 'npic ? (udie 2 "cc: -dynamic-linker on arm lays a pie: drop -fno-pic") (pin f 'pic "-fpie")))
+       ; what a loader reads has its thread-locals placed by it, and -fpic says the object may be a library's
+       _ ((f 'so || string? (f 'ip) || elem (f 'pic) '("-fpic" "-fPIC")) && elem (f 'tgt) '(x64 a64 rv64 t32a) && xkon f 'gd)
        ; ..and android's arm abi is softfp: its libraries take a float in the words
        _ (string? (f 'ip) && starts? (f 'ip) "/system/" && thumb-hosted? (f 'tgt) && !(f 'nofp) && xkon f 'sfp)
        ; no nest on disk: the carried source, pinned once so every TU shares one inflate

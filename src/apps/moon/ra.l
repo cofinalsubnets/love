@@ -304,7 +304,7 @@
     (: w (x64? g || a64? g)
        dn (w || t2c? g && !(abl? g 't2lit) ? (foldl (t \ f \ (raops g f @ [_ d] (map (v \ pin t v (peep t v 0 + 1)) d) _ 0, t)) {} fs) {})
        rem (foldl (t \ f \ (f @ ((op . v . k . _) && elem v sp && peep dn v 0 = 1 &&
-                                  (w ? (elem op '(li la) && k != 0) (op = 'li && charm? k)))
+                                  (w ? (elem op '(li la tpa) && k != 0) (op = 'li && charm? k)))
                                 (pin t v f) _ t)) {} fs)
        (redo v r) (rem v @ [op _ k] [op r k])
        ss (filter (v \ !(two? (rem v))) sp)
@@ -380,7 +380,7 @@
              stubs {}
              (stub L) (stubs L @ () (nlab g ".lo" @ T (pin stubs L T, T)) T T)
              ; a fall into a call copies ahead of its argument setup, whose registers the copies may take
-             (setup? i) (dlab? (ft i) || ft i @ ('cuse . _) 1 ((op . d . _) && elem op '(mov movapd movss li la lea)) (!(lovr? g d)) _ 0)
+             (setup? i) (dlab? (ft i) || ft i @ ('cuse . _) 1 ((op . d . _) && elem op '(mov movapd movss li la tpa lea)) (!(lovr? g d)) _ 0)
              (back i) (0 < i && in? (i - 1) && setup? (i - 1) ? (back (i - 1)) i)
              pre {}
              _ (map (i \ (in? i && i + 1 < n && !(in? (i + 1)) && setup? i ? (pin pre (back i) 1))) ^n)
@@ -695,7 +695,7 @@
    (rasub g fs loc) (raunmark (rasubk g fs loc))
    ; dead defs: a pure form whose every def is a vreg no other form reads goes, to a fixpoint.
    ; no flag-setter a branch reads is pure here: lo.l lays a compare before every branch
-   rapure (foldl (t \ op \ pin t op 1) {} '(li la lea mov movapd movss negss fimm add sub and or xor imul shl shr sar not neg
+   rapure (foldl (t \ op \ pin t op 1) {} '(li la tpa lea mov movapd movss negss fimm add sub and or xor imul shl shr sar not neg
                                               sx1 sx2 sx4 zx1 zx2 zx4 set movqxr movdxr movqrx movdrx movqrr movrrq))
    (radce g fs)
     (: cnt (foldl (t \ f \ (raops g f @ [u _] (foldl (t2 \ x \ (lovr? g x ? (pin t2 x (peep t2 x 0 + 1)) t2)) t u) _ t)) {} fs)
@@ -715,7 +715,7 @@
    ; a physical register but the frame and stack bases
    (raphys? g x) (elem x (rapool g) && nelem x '(r4 sp))
    ; the forms a physical register may stand in or live across: copies, crossings, control
-   raglue '(cdef mov movapd movss movqrx movdrx movqxr movdxr li la st st1 st2 st4 stsd stss ld ldsd ldss cuse jmp label rests pop)
+   raglue '(cdef mov movapd movss movqrx movdrx movqxr movdxr li la tpa st st1 st2 st4 stsd stss ld ldsd ldss cuse jmp label rests pop)
    ; the forms with a fixed register operand: the count in rcx, a divide's rax
    rafixed '(fix call callr ret shlv shrv sarv div rem udiv urem)
    (raund a b) (foldl (s \ x \ elem x s ? s (x . s)) a b)

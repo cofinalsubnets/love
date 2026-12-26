@@ -32,14 +32,13 @@ static void __love_reloc(void) {
   for (long *p = __start_love_rela; p < __stop_love_rela; p++)
     *(unsigned long *) (bias + (unsigned long) *p) += bias; }
 
-/* a thread's copy of the pt_tls template, its .tbss tail zeroed: x64's (variant II) ends at
- * the thread pointer, whose first word points at itself; a64's (variant I) starts tlsoff past
- * it, over a 16-byte control block whose first word the caller lays */
+/* a thread's copy of the pt_tls template, its .tbss tail zeroed; the record's word of a
+ * variant I block is the caller's */
 void __love_tlscopy(void *tp) {
   char *b = (char *) tp + __love_mt.tlsoff;
   memcpy(b, __love_mt.tlsimg, __love_mt.tlsfile);
   memset(b + __love_mt.tlsfile, 0, __love_mt.tlsblk - __love_mt.tlsfile);
-#if defined(__x86_64__)
+#ifdef TlsSelfEnd
   *(void **) tp = tp;
 #endif
 }
@@ -50,7 +49,7 @@ static void __love_tlsinit(void) {
 #ifdef __mips__
   sc1(NR_set_thread_area, 0);                   /* exec keeps the parent's tp_value */
 #endif
-#if defined(__x86_64__) || defined(__aarch64__)
+#ifndef __wasm__
   unsigned long phdr = 0, phnum = 0;
   for (long *a = __auxv; a && (unsigned int) a[0]; a += 2) {
     if ((unsigned int) a[0] == 3) phdr = (unsigned long) a[1];   /* AT_PHDR */
@@ -64,15 +63,17 @@ static void __love_tlsinit(void) {
   __love_mt.tlsfile = (unsigned long) t->p_filesz;
   __love_mt.tlsblk = ((unsigned long) t->p_memsz + al - 1) / al * al;
   __love_mt.tlsalign = al;
-#if defined(__x86_64__)
+#if defined(TlsSelfEnd)
   __love_mt.tlsoff = -(long) __love_mt.tlsblk;
+#elif defined(__aarch64__) || defined(__arm__)
+  __love_mt.tlsoff = (long) ((2 * sizeof(void *) + al - 1) / al * al);
 #else
-  __love_mt.tlsoff = (long) ((16 + al - 1) / al * al);
+  __love_mt.tlsoff = -(long) TlsBias;
 #endif
-  unsigned long tcb = __love_mt.tlsoff > 0 ? (unsigned long) __love_mt.tlsoff : 0;
+  unsigned long tcb = __love_mt.tlsoff > 0 ? (unsigned long) __love_mt.tlsoff : TlsFront;
   char *m = mmap(0, (long) (tcb + __love_mt.tlsblk + 64), PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
   if (m == (char *) -1) { sc1(NR_exit_group, 127); }
-  void *tp = m + (__love_mt.tlsoff > 0 ? 0 : __love_mt.tlsblk);
+  void *tp = m + (__love_mt.tlsoff > 0 ? 0 : TlsFront - __love_mt.tlsoff);
   __love_tlscopy(tp);
   __love_mt.mtp = tp;
 #if defined(__x86_64__)
@@ -80,9 +81,25 @@ static void __love_tlsinit(void) {
   else if (__love_osv == 3) fb1(317, (long) tp);              /* _lwp_setprivate */
   else if (__love_osv == 5) { long ti[2] = { (long) tp, -1 }; fb3(472, 0, (long) ti, sizeof ti); }   /* set_tls_area(fs) */
   else sc2(NR_arch_prctl, 0x1002, (long) tp);                 /* ARCH_SET_FS */
-#else
+#elif defined(__aarch64__)
   if (__love_osv == 3) fb1(317, (long) tp);                   /* _lwp_setprivate */
   else __asm__ volatile("msr tpidr_el0, %0" : : "r"(tp));
+#elif defined(__riscv)
+  __asm__ volatile("mv tp, %0" : : "r"(tp));
+#elif defined(__mips__)
+  sc1(NR_set_thread_area, (long) tp);
+#elif defined(__arm__)
+  if (__love_osv == 2) fb2(165, 2, (long) tp);                /* sysarch(ARM_SET_TP) */
+  else if (__love_osv == 3) fb1(317, (long) tp);              /* _lwp_setprivate */
+  else sc1(0xf0005, (long) tp);                               /* __ARM_NR_set_tls */
+#elif defined(__i386__)
+  if (__love_osv == 2) fb2(165, 10, (long) &tp);              /* sysarch(I386_SET_GSBASE) */
+  else if (__love_osv == 3) fb1(317, (long) tp);              /* _lwp_setprivate */
+  else {
+    struct { unsigned entry, base, limit, flags; } u = { ~0u, (unsigned) tp, 0xfffff, 0x51 };   /* pthread.c's */
+    if (sc1(NR_set_thread_area, (long) &u) < 0) sc1(NR_exit_group, 127);
+    __love_mt.tls = (int) u.entry;
+    __asm__ volatile("movl %0, %%gs" : : "r"(u.entry * 8 + 3)); }
 #endif
 #endif
 }

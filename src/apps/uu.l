@@ -14,11 +14,13 @@
 ; the defn/defq/axm macros live in this module's macro table.
 
 ; --- the kernel: values, evaluation, conversion, checking ---
-(module '(uu axm bridge capp chk conv defcx defind defn defq defvc defvcs elfold elq ELT GLOB HELPC indsig kof linembed lof rejects sugar ucommit ucompact ufresh ule ulive ureset univ uu2src vcs-of vof)
+(module '(uu axm bridge capp chk conv defcx defind defn defq defvc defvcs elfold elq ELT GLOB HELPC indsig kof linembed lof rejects sugar ucommit ufresh ule ureset univ uu2src vcs-of vof)
 ; STM: each statement as written; only the elaborator's readback reads it, never a check
-(: KT {} RECT {} CON {} GLOB {} STM {} HELPC {} SRC {} CMEM {} BRIDGE {} CX {} IND {} UST {} UPOT {} UOUT {} UORG {} UPOLY {} U2S {}
+(: KT {} RECT {} CON {} GLOB {} STM {} HELPC {} SRC {} CMEM {} BRIDGE {} CX {} IND {} UST {} UPOLY {} UOFF {} U2S {}
    U2KW '(lam let the pi total2 coprod paths tpair pr1 pr2 succ ii1 ii2 idpath
-          nat_rect bool_rect unit_rect coprod_rect paths_rect empty_rect))
+          nat_rect bool_rect unit_rect coprod_rect paths_rect empty_rect)
+   URECT '(nat_rect bool_rect unit_rect coprod_rect paths_rect empty_rect)
+   ULKW ('UU . ('uu-at . U2KW)))
 
 (: (vsucc v) (charm? v ? (v + 1) (two? v && <v == 'gl ? (vsucc (ung v)) ['succ v]))
    ; a definition's value glued to its name and the operands it was given, last first: the
@@ -76,20 +78,27 @@
    (lzy th) ['lz {0 th}]
    (lzm m th) (ung m @ ['lam q] (kof q @ 1 0 2 (lzy th) (th 0)) (th 0))
    (frc v) (two? v && <v == 'lz ? (v 1 @ c (peep c 1 0 ? (c 0) (: x ((c 0) 0) (pin c 0 x, pin c 1 1, x)))) v)
-   (vof-sym en x) (assq x en @ (_ y) (frc y) (GLOB x @ (_ y) (glue x (frc y)) (scare 'uu-unbound x)))
+   (vof-sym en x) (? (two? en) (? (<<en == x) (frc (<en 1)) (vof-sym >en x)) (GLOB x @ (_ y) (glue x (frc y)) (scare 'uu-unbound x)))
 
    ; --- comp: a term walked once into a love function of the env. vof-sym stays inside the
    ; (\ en ..): a later defn must be visible to a term compiled earlier.
    (comp t)
    (? (charm? t) (en \ t)
+      (at? t) (compat (t 1) (t 2))
       (nom? t) (t @ ('UU || 'nat || 'bool || 'unit || 'empty || 'tt || 'true || 'false) (en \ t)
                     'zero (en \ 0)
                     (en \ vof-sym en t))
       (compk t (comp * t) (lazc * t)))
    ; a term's tree: [its function, then each element's tree], built once for a check to run
    ; again and again; (sub c i) is element i's
-   (ctree t) (atom? t ? [(comp t)] (: ks (map ctree t) f (cap * ks) (compk t f f . ks)))
+   (ctree t) (atom? t || at? t ? [(comp t)] (: ks (map ctree t) f (cap * ks) (compk t f f . ks)))
    (sub c i) (c (i + 1))
+   ; a use of a name at its levels: ['uu-at nm L], a level for each of the name's own. only ulab
+   ; lays one. its value is the name's own unless it shows a level
+   (at? t) (two? t && <t == 'uu-at)
+   (compat nm L) (UPOLY nm @ [_ _ _ _ cv _] (cv == 0 ? (en \ vof-sym 0 nm) (en \ cv [['uu-lvls (map (lget en) L)]]))
+                             (scare 'uu-unbound nm))
+   (lget en l) (l @ ['lp i n] (assq 'uu-lvls en @ (_ L) (L i @ ['lv k m] ['lv k (m + n)] m (m + n)) (scare 'uu-level-unbound i)) l)
    ; a binder's body compiled the first time it runs: a term run once may never open it
    (lazc t) (: c {} (en \ (c 0 @ () (: g (comp t) (pin c 0 g, g)) f f) en))
    ; a node from ks, element i's function. arms run most frequent first (lam and succ are half);
@@ -118,7 +127,7 @@
          ['empty_rect P e]      (: cP (ks 1) ce (ks 2) (en \ doer (cP en) (ce en)))
          ['unit_rect P u x]     (: cP (ks 1) cu (ks 2) cx (ks 3)
                                  (en \ dour (cP en) (cu en) (cx en)))
-         ['UU ['lp i n]]        (en \ ['U (assq 'uu-lvls en @ (_ L) (L i @ ['lv k m] ['lv k (m + n)]) (scare 'uu-level-unbound i))])
+         ['UU ['lp i n]]        (en \ ['U (lget en ['lp i n])])
          ['UU 0]                (en \ 'UU)
          ['UU l]                (en \ ['U l])
          ['the T u]             (ks 2)                      ; the ascription is the term
@@ -129,9 +138,15 @@
          ['pr2 w]               (ks 1 @ ca (en \ dop2 (ca en)))
          ['ii1 a]               (ks 1 @ ca (en \ ['i1 (ca en)]))
          ['ii2 b]               (ks 1 @ ca (en \ ['i2 (ca en)]))
-         (: cf (ks 0) cas (map (i \ ks (i + 1)) ^(#t - 1)) (en \ spine en (cf en) cas)))
+         ; an application: its operands in turn, a name's or a lambda's laid at once
+         (foldl (\ f i (: a (ks (i + 1)) u (t (i + 1))
+                         (two? u && !(at? u) && <u != 'lam ? (en \ vaq en (f en) a) (en \ vapp (f en) (a en)))))
+          (ks 0) ^(#t - 1)))
 
-   (spine en f cas) (cas @ [a] (vapp f (a en)) (a . u) (spine en (vapp f (a en)) u) f)
+   ; an operand waits in a cell where the lambda reads it only under a lambda or a branch
+   (vaq en f a)
+   (? (<f == 'lam) (: q (f 1) k (kof q) (? (k == 0) (capp q (a en)) (k == 1) (capp q 0) (capp q (lzy (_ \ a en)))))
+      (vapp f (a en)))
 
    vog (flip comp)                               ; compile, then run
    ; out of the module a value is the one computed, every glue taken off; none is made unless
@@ -139,113 +154,125 @@
    (vof en t) (peep GLUE 0 0 ? (vstrip (vog en t)) (vog en t))
 
    ; --- universes: on unless (univ 0), which gives UU : UU. each bare UU a level var, a level a fixnum or
-   ; ('lv k n), var k plus n. a constraint x+a <= y+b is an edge x -> y of weight a-b in one
-   ; graph, 'z the zero; a definition's edges wait in UST 'p until it commits
+   ; ('lv k n), var k plus n. a constraint x+a <= y+b is an edge x -> y of weight a-b in the graph
+   ; of the definition being checked, 'z the zero: 'p its edges as they come, 'pot and 'out the graph
    (univ on) (: was (peep UST 'on 1) (pin UST 'on on, was))
    (uon? _) (peep UST 'on 1)
    (univ? v) (v == 'UU || two? v && (<v == 'U || (<v == 'gl && univ? (ung v))))
    (ulvl v) (? (v == 'UU) 0 (<v == 'gl) (ulvl (ung v)) <>v)
    (umk l) (l == 0 ? 'UU ['U l])
    (lsucc l) (charm? l ? (l + 1) ['lv <>l (<>>l + 1)])
+   (uup l n) (l @ ['lv k m] ['lv k (m + n)] (l + n))
    (unode l) (charm? l ? ['z l] [<>l <>>l])
-   (ufresh _)
-    (: k (peep UST 'n 0)
-     (pin UST 'n (k + 1), pin UPOT k 0, pin UORG k (peep UST 'cur 0), pin UOUT 'z ([k 0] . peep UOUT 'z ()), ['lv k 0]))
+   (ufresh _) (: k (peep UST 'n 0) (pin UST 'n (k + 1), ['lv k 0]))
    (ule a b)
     (? (charm? a && charm? b) (a <= b)
        (a = b) 1
        (: x (unode a) y (unode b)
         (pin UST 'p ([<x <y (x 1 - y 1)] . UST 'p), 1)))
    (ueq a b) (ule a b && ule b a)
+   (ueqs a b) (two? a ? (two? b && ueq <a <b && ueqs >a >b) (atom? b))
    (umax i j) (? (i = j || j == 0) i (i == 0) j (charm? i && charm? j) (i < j ? j i)
                  (ufresh 0 @ k (ule i k, ule j k, k)))
-   ; an edge x -> y raises y's potential past x's by w, and on through y's edges; raising x
-   ; itself closes a positive cycle. log undoes a commit that does
-   (uedge x y w log)
-    (: (pot v) (peep UPOT v 0)
-       par (peep log 2 {})
+   ; an edge x -> y raises y's potential past x's by w, and on through y's edges: the potentials
+   ; are the least levels, none under zero. raising x itself closes a positive cycle, and raising
+   ; 'z asks zero to be more; par is the way there
+   (uedge x y w)
+    (: P (UST 'pot) O (UST 'out) par {}
+       (pot v) (peep P v 0)
        (raise st) (st @ ([v p f] . u)
                    (? (pot v >= p) (raise u)
-                      (v = x) (pin log 3 f, 0)
-                      (pin log 0 ([v (pot v)] . log 0), pin UPOT v p, pin par v f,
-                       raise (foldl (\ a e ([<e (p + e 1) v] . a)) u (UOUT v))))
+                      (v == x || v == 'z) (pin UST 'par par, pin UST 'end f, 0)
+                      (pin P v p, pin par v f, raise (foldl (\ a e ([<e (p + e 1) v] . a)) u (peep O v ()))))
                    1)
-     (pin log 2 par,
-      pin log 1 ([x (UOUT x)] . log 1),
-      pin UOUT x ([y w] . UOUT x),
+     (pin O x ([y w] . peep O x ()),
       raise [[y (pot x + w) x]]))
-   ; the cycle a refused commit closed, each var with the definition that made it
-   (ucycle log)
-    (: par (peep log 2 {}) (go v seen) (two? (memq v seen) || v == () ? seen (go (par v) (v . seen)))
-     (map (v \ [v (peep UORG v 'z)]) (go (log 3) ())))
+   ; the levels round the cycle a refused definition closed
+   (ucycle _) (: par (UST 'par) (go v seen) (two? (memq v seen) || v == () ? seen (go (peep par v ()) (v . seen))) (go (UST 'end) ()))
+   ; a definition's edges have a model, or it is refused. a level older than it has no business here
    (ucommit nm)
-    (: es (peep UST 'p ()) log {}
-       ok (all (e \ uedge <e (e 1) (e 2) log) (rev es))
-     (pin UST 'p (),
-      ok ? es (: cy (ucycle log)
-              (each (log 0) (e \ pin UPOT <e (e 1)),
-               each (log 1) (e \ pin UOUT <e (e 1)),
-               scare 'uu-universe-inconsistency [nm cy]))))
-   ; a commit's vars that nothing keeps go: each path through them from a var that stays
-   ; becomes one edge of its longest weight, so the graph on the rest implies just what it did
-   (ulive _) #(keys UPOT)                        ; the level vars still held
-   (ucompact keep es)
-    (: n0 (peep UST 'n0 0) n (peep UST 'n 0)
-       (dead? k) (charm? k && n0 <= k && !(two? (memq k keep)))
-       (out x) (peep UOUT x ())
-       (dmax t k w) (: o (peep t k ()) (o == () || o < w ? (pin t k w) t))
-       ; longest weights into the dead region along es0, then out of it to the vars that stay
-       (reach es0) (: R {} S {}
-                     (go st) (st @ ([d w] . u)
-                              (: o (peep R d ())
-                               (o != () && w <= o ? (go u)
-                                (pin R d w, go (foldl (\ a e (dead? <e ? ([<e (w + e 1)] . a) a)) u (out d)))))
-                              1)
-                   (go (filter (e \ dead? <e) es0),
-                    each (keys R) (d \ each (out d) (e \ dead? <e ? () (dmax S <e (R d + e 1)))),
-                    S))
-       ; x's edges since ureset, and the list it had then: only the new ones can reach a dead var
-       (since x t) (: (go l a) (? (l == t) [a l] (two? l) (go >l (<l . a)) [a ()]) (go (out x) ()))
-       ; every var has 'z -> it at 0, so a bridge from 'z counts only above 0
-       (bridge x) (: pr (since x (x == 'z ? (peep UST 'z0 ()) ()))
-                     S (reach <pr)
-                     vs (filter (v \ v != x && (x != 'z || S v > 0)) (keys S))
-                     kept (filter (e \ !(dead? <e)) <pr + pr 1)
-                     have (two? vs ? (foldl (\ t e (dmax t <e (e 1))) {} kept) {})
-                   (pin UOUT x (foldl (\ a v (: w (S v) (have v != () && w <= have v ? a ([v w] . a))))
-                                      kept vs)))
-       xs (foldl (\ a e (!(dead? <e) && dead? (e 1) && !(two? (memq <e a)) ? (<e . a) a)) ['z] es)
-     (each xs bridge,
-      each (filter dead? (ujot n0 n)) (k \ (pull UPOT k (), pull UORG k (), pull UOUT k ()))))
-   (ureset nm) (pin UST 'p (), pin UST 'cur nm, pin UST 'n0 (peep UST 'n 0), pin UST 'z0 (peep UOUT 'z ()))
-   ; --- polymorphism: a definition's own levels in its type are made fresh at each cite, its
-   ; constraints carried as the longest paths its edges imply between them and the rest
-   (uvars t acc) (? (two? t) (t @ ['UU ['lv k _]] (two? (memq k acc) ? acc (k . acc)) (foldl (flip uvars) acc t)) acc)
+    (: es (peep UST 'p ()) n0 (peep UST 'n0 0) (old? k) (charm? k && k < n0)
+     (? (any (e \ old? <e || old? (e 1)) es) (scare 'uu-level-stale nm)
+        (all (e \ uedge <e (e 1) (e 2)) (rev es)) 1
+        (scare 'uu-universe-inconsistency [nm (ucycle 0)])))
+   (ureset nm) (pin UST 'p (), pin UST 'n0 (peep UST 'n 0), pin UST 'pot {}, pin UST 'out {}, pin UST 'fl {})
+   ; --- polymorphism: a name's levels are the ones its type and its value show, made fresh at each
+   ; use, the constraints carried as the longest paths the definition's edges imply between them
+   ; and zero. a use shows only the levels the name's value holds. a level laid in an argument, 'fl,
+   ; is no choice of the writer's: it takes its least value, when that is a constant or one other
+   ; level and a constant
+   (uvars t acc) (? (two? t) (t @ ['UU ['lv k _]] (two? (memq k acc) ? acc (k . acc))
+                                  ['uu-at nm L] (foldl (\ a i (L i @ ['lv k _] (two? (memq k a) ? a (k . a)) a)) acc (UPOLY nm 3))
+                                  (foldl (flip uvars) acc t)) acc)
    (uidx k V) (: (go i u) (u @ (v . w) (v = k ? i (go (i + 1) w)) ()) (go 0 V))
-   (lvrepl t V) (? (two? t) (t @ ['UU ['lv k n]] (uidx k V @ i (i == () ? t ['UU ['lp i n]])) (map (x \ lvrepl x V) t)) t)
-   (ujot a b) (a < b ? (a . ujot (a + 1) b) ())
-   (upoly nm T es)
-    (: n0 (peep UST 'n0 0) (own? k) (charm? k && n0 <= k)
-       V (filter own? (uvars T ()))
-       E (es + map (k \ ['z k 0]) (ujot n0 (peep UST 'n 0)))
-       (bound? v) (!(own? v) || two? (memq v V))
-       S (foldl (\ a e (foldl (\ b v (bound? v && !(two? (memq v b)) ? (v . b) b)) a [<e (e 1)])) V E)
-       ; longest paths from u over the definition's edges; no positive cycle survived its commit
-       (from u) (: D {} _ (pin D u 0)
-                   (relax _) (foldl (\ ch e (: dx (D <e) dy (D (e 1))
-                                     (dx != () && (dy == () || dy < dx + e 2) ? (pin D (e 1) (dx + e 2), 1) ch))) 0 E)
-                   (loop _) (relax 0 ? (loop 0) 0)
-                 (loop 0, D))
-       cons (catmap (u \ (: D (from u)
-                          (catmap (v \ (v != u && (two? (memq u V) || two? (memq v V)) && D v != () ? [[u v (D v)]] ())) S))) S)
-     (two? V ? (pin UPOLY nm [V (comp (lvrepl T V)) cons]) 0))
-   (uinst p)
-    (p @ [V cT cons]
-     (: F (map (_ \ <>(ufresh 0)) V)
-        (ren v) (uidx v V @ i (i == () ? v (F i)))
-      (pin UST 'p (foldl (\ a e ([(ren <e) (ren (e 1)) (e 2)] . a)) (UST 'p) cons),
-       cT [['uu-lvls (map (f \ ['lv f 0]) F)]])))
-   (ulab t) (? (t == 'UU) ['UU (ufresh 0)] (two? t ? (<t == 'UU ? t (map ulab t)) t))
+   ; a labelled term with each level put through g
+   (lvmap g t) (? (two? t) (t @ ['UU l] ['UU (g l)]
+                              ['uu-at nm L] ['uu-at nm (map g L)]
+                              (map (lvmap g) t)) t)
+   (lvto V l) (l @ ['lv k n] (uidx k V @ i (i == () ? 0 ['lp i n])) l)
+   ; the longest paths from u
+   (ufrom u) (: D {} O (UST 'out)
+                (go st) (st @ ([v p] . r) (: q (peep D v ())
+                                           (q != () && p <= q ? (go r)
+                                            (pin D v p, go (foldl (\ a e ([<e (p + e 1)] . a)) r (peep O v ()))))) 1)
+              (go [[u 0]], D))
+   ; does t, its levels through sb, show a constant over zero no one wrote? its value is not then the
+   ; one of the term as written, where a bare UU is at 0
+   (upin sb t) (? (two? t) (t @ ['UU l] (!(charm? l) && over? (sb l))
+                               ['uu-at nm L] (: p (UPOLY nm) (p 5 || any (i \ over? (sb (L i))) (p 3)))
+                               (any (upin sb) t)) 0)
+   (over? l) (charm? l && l > 0)
+   ; nm's type T, held the levels its value holds, u its value's term or (), (val sb V R) the value as a
+   ; function of the env, sb and V the levels it is laid through
+   (upoly nm T held u val)
+    (: V0 (uvars T held) F (UST 'fl) (free? k) (peep F k 0 = 0)
+       ; zero reaches every level, its paths the least levels
+       P (UST 'pot) S0 (['z P] . map (k \ [k (ufrom k)]) (filter free? V0))
+       ; a laid level's least value, () when it has none of that shape
+       (least k) (: c (peep P k 0)
+                  (filter (e \ peep (e 1) k () != ()) >S0 @ () c
+                   [[j D]] (c <= peep P j 0 + D k ? ['lv j (D k)] ()) ()))
+       M (foldl (\ t k (free? k ? t (least k @ () t l (pin t k l)))) {} V0)
+       (sb l) (l @ ['lv k n] (peep M k () @ () l l1 (uup l1 n)) l)
+       out? (k \ peep M k () == ())
+       V (filter out? V0)
+       ; the levels the value shows once laid, a laid level's own standing in for it
+       H (foldl (\ a k (sb ['lv k 0] @ ['lv j _] (two? (memq j a) ? a (j . a)) a)) () held)
+       S (S0 + map (k \ [k (ufrom k)]) (filter (k \ !(free? k)) V))
+       cons (catmap (u \ catmap (v \ (: w (peep (u 1) v ()) (v != <u && w != () && (<u != 'z || w > 0) ? [[<u v w]] ()))) ('z . V)) S)
+       R (map (k \ uidx k V) H)
+       pin? (upin sb u)
+     (two? V || pin? || upin sb T
+      ? (pin UPOLY nm [V (comp (lvmap (lvto V * sb) T)) cons R (two? R || pin? ? (val sb V R) 0) pin?], 1)
+      (pin UPOLY nm (), 0)))
+   ; a use's type, its constraints asked for
+   (inf-at nm L)
+    (UPOLY nm @ (V . cT . cons . _)
+     (: (ren v) (v == 'z ? 0 (L (uidx v V)))
+      (each cons (e \ ule (uup (ren <e) (e 2)) (ren (e 1))),
+       cT [['uu-lvls L]]))
+     (scare 'uu-unbound nm))
+   ; a term's bare UUs and its uses of names with levels, given fresh ones; bs the binders over it,
+   ; fl set in an argument or a motive
+   (ulab bs fl t)
+    (? (nom? t) (? (t == 'UU) ['UU (ulay fl)]
+                   (UPOLY t @ (V . _) (two? (memq t bs) ? t ['uu-at t (map (_ \ ulay fl) V)]) t))
+       (atom? t) t
+       (nom? <t && two? (memq <t ULKW))
+        (t @ ['lam x b] ['lam x (ulab (x . bs) fl b)]
+             [('pi || 'total2) x A B] [<t x (ulab bs fl A) (ulab (x . bs) fl B)]
+             ['let x a b] ['let x (ulab bs fl a) (ulab (x . bs) fl b)]
+             ('UU . l) (l @ [n] (charm? n && n >= 0 ? t (scare 'uu-level t)) (scare 'uu-level t))
+             ('uu-at . _) (scare 'uu-level t)
+             (h . u) (two? (memq h URECT) ? (h . (ulab bs 1 <u . map (ulab bs fl) >u)) (h . map (ulab bs fl) u)))
+       (ulab bs fl <t . map (ulab bs 1) >t))
+   (ulay fl) (ufresh 0 @ l (fl ? (pin (UST 'fl) (l 1) 1, l) l))
+   ; a statement's levels are all the writer's: (ulab () 0 t) but in no argument
+   (ustat bs t)
+    (: F (UST 'fl) _ (pin UST 'fl {}) r (ulab bs 0 t) _ (pin UST 'fl F) r)
+   (uval u sb V _) (comp (lvmap (lvto V * sb) u))
+   ; a name that is its own value shows its levels itself, and mk makes the value of that neutral
+   (unv nm mk _ _ R en) (mk ['nv ['uu-at nm (map (i \ lget en ['lp i 0]) R)]])
    ; a motive's universe: any, a fresh var
    (uany _) (uon? 0 ? ['U (ufresh 0)] 'UU)
    ; a type: its level
@@ -284,6 +311,8 @@
        (cv u d <>a <>b && (['nv d] @ fr (cv u (d + 1) (capp <>>a fr) (capp <>>b fr))))
       (<a = 'sig && <b = 'sig)
        (cv u d <>a <>b && (['nv d] @ fr (cv u (d + 1) (capp <>>a fr) (capp <>>b fr))))
+      (<a == 'uu-at && <b == 'uu-at)
+       (a 1 == b 1 && ueqs (a 2) (b 2))
       (<a = <b)
        (cv-args u d >a >b))
 
@@ -296,7 +325,7 @@
         'zero 'nat
         'tt 'unit
         ('true || 'false) 'bool
-        (assq x cx @ (_ T) T (GLOB x @ (g . _) (UPOLY x @ p (two? p ? (uinst p) g)) (scare 'uu-unbound x))))
+        (assq x cx @ (_ T) T (uon? 0 && (UPOLY x != () || UOFF x != ()) ? (scare 'uu-no-levels x) (GLOB x @ (g . _) g (scare 'uu-unbound x)))))
 
    ; a codomain that never reads its binder is laid without the argument's value
    (carg q en c) (kof q == 1 ? 0 (<c en))
@@ -339,6 +368,7 @@
    (infc cx en d t c)
    (? (charm? t) 'nat
       (nom? t) (inf-sym cx t)
+      (at? t) (inf-at (t 1) (t 2))
       (t @
          [('pi || 'total2) x A B]
           (: cA (sub c 2) i (usortc cx en d A cA) fr ['nv d]
@@ -433,37 +463,44 @@
 (: (gnew nm) (? (IND nm != ()) (scare 'uu-defind-owns nm)
                 (GLOB nm != ()) (scare 'uu-taken nm)
                 (ureset nm))
-   (ulabs t) (uon? 0 ? (ulab t) t)
+   (ulabs t) (uon? 0 ? (ustat () t) t)
+   (ulabv t) (uon? 0 ? (ulab () 0 t) t)
+   ; nm checked: its book entry, type and value, from the terms as written, and with universes on its
+   ; levels, T and u the terms they label. one checked with them off is marked, and refused where they are on
+   (book nm Tv v1 T u val)
+    (ucommit nm,
+     (uon? 0 ? (upoly nm T (uvars u ()) (u == T ? () u) val) (pin UOFF nm 1)),
+     pin GLOB nm [Tv v1])
+   ; a statement's value as written, its checked one when no level parts them
+   (bare T1 T Tv) (T = T1 ? Tv (vog 0 T1))
    ; th run with glue made, as a proof's check compares names before it unfolds them
    (glued th) (: was (peep GLUE 0 0)
                (trap (_ \ (pin GLUE 0 1, th 0 @ r (pin GLUE 0 was, r))) 0 (a \ b \ (pin GLUE 0 was, scare a b))))
    (defn nm T0 t0)
-   (: _ (gnew nm) t (sugar t0) T (ulabs (sugar T0)) u (ulabs t) cu (ctree u) Tv (ksort T)
+   (: _ (gnew nm) t (sugar t0) T1 (sugar T0) T (ulabs T1) u (ulabv t) cu (ctree u) Tv (ksort T)
     (chkc 0 0 0 u cu Tv,
-     upoly nm T (ucommit nm),
-     pin GLOB nm [Tv (<cu 0)],
-     pin SRC nm [t], pin STM nm [(sugar T0)],
+     ; the value runs the tree the check compiled, when no level parts the two terms
+     book nm (bare T1 T Tv) (<(u = t ? cu (ctree t)) 0) T u (uval u),
+     pin SRC nm [t], pin STM nm [T1],
      nm))
    (axm nm T0)
-   (: _ (gnew nm) T (ulabs (sugar T0))
+   (: _ (gnew nm) T1 (sugar T0) T (ulabs T1)
     (usort 0 0 0 T,
-     upoly nm T (ucommit nm),
-     pin GLOB nm [(vog 0 T) ['nv nm]], pin STM nm [(sugar T0)],
+     book nm (vog 0 T1) ['nv nm] T T (unv nm id), pin STM nm [T1],
      nm))
    ; Qed: checked like defn, then sealed with its own neutral as value, so applying the proof
    ; never builds its beta-normal form
    (defq nm T0 t0)
-   (: _ (gnew nm) T (ulabs (sugar T0)) u (ulabs (sugar t0)) Tv (ksort T)
+   (: _ (gnew nm) T1 (sugar T0) T (ulabs T1) u (ulabv (sugar t0)) Tv (ksort T)
     (glued (_ \ chk 0 0 0 u Tv),
-     upoly nm T (ucommit nm),
-     pin GLOB nm [Tv ['nv nm]], pin STM nm [(sugar T0)],
+     book nm (bare T1 T Tv) ['nv nm] T T (unv nm id), pin STM nm [T1],
      nm))
    ; an obligation no one cites: checked, its type not kept. the mark tells the exporters it
    ; ran, and a cite of it is unbound
    (defvc nm T0 t0)
    (: _ (gnew nm) T (ulabs (sugar T0)) u (ulabs (sugar t0)) Tv (ksort T)
     (chk 0 0 0 u Tv,
-     ucompact () (ucommit nm),
+     ucommit nm,
      pin GLOB nm 1,
      nm))
    ; a run under one context and binders: (defvcs nm i cx (x A ..) goal proof ..) is nm-i, nm-i+1 ..
@@ -498,7 +535,7 @@
          (stuck vs))
         (stuck vs)))
     full)
-   (kdec v) (: (u v acc) (v @ ['na f a] (u f (a . acc)) ['nv c] (c . acc) ['gl _ _ w] (u w acc) ()) (u v ()))
+   (kdec v) (: (u v acc) (v @ ['na f a] (u f (a . acc)) ['nv c] ((at? c ? (c 1) c) . acc) ['gl _ _ w] (u w acc) ()) (u v ()))
 
    ; (defind nm (x A ..) (i I ..) (c (y B ..) (nm x .. j ..)) ..): a family over params x and
    ; indices i; constructor c takes fields y and lands at indices j. nm and each c are names
@@ -561,20 +598,44 @@
       cTs (map ([c fs R] \ [c (ulabs (cx-pis ps (cx-pis fs R))) fs]) cs)
       rT (ulabs (g 'rectT))
       (pinax x T v) (pin GLOB x [(vog 0 T) v])
+      ; the levels a constructor's fields and the indices it lands at show are held by every name here:
+      ; any other only bounds a name's operands
+      (body T k) (k = 0 ? T (body (T 3) (k - 1)))
+      H (uon? 0 ? (foldl (\ a c (uvars (body (c 1) np) a)) () cTs) ())
+      names (nm . (rnm . map cap cs))
+      ; a name at the levels this declaration gives it, as the types kept for later say it
+      (own x T) (two? H ? [x ['uu-at x (map (k \ two? (memq k H) ? ['lv k 0] 0) (uvars T H))]] [x x])
+      owns (own nm fT . (own rnm rT . map (c \ own <c (c 1)) cTs))
+      (self t) (? (nom? t) (assq t owns @ (_ y) y t) (two? t) (map self t) t)
+      ; x's entry once the declaration is checked: T1 its type as written, T labelled, u labelled terms its value
+      ; reads, mk that value from its neutral
+      (keep x T1 T u mk) (uon? 0 ? (upoly x (self T) H u (unv x mk)) (pin UOFF x 1), pin GLOB x [(vog 0 T1) (mk ['nv x])])
+      ; ct with each hypothesis' indices off the labelled types, f of each
+      (lct f) (map (c \ c @ [c0 k fs]
+                 [c0 k (map (i \ fs i @ [y s] [y (charm? s ? 0
+                       (: r (body ((body (cTs k 1) (np + i)) 2) #<s) [<s (map (f * self) (two? r ? (drop (np + 1) r) ()))]))]) ^#fs)]) ct)
+      ; the recursor from its neutral: one that shows levels reads them there, by H's places
+      (recr h)
+       (: L (at? (h 1) ? [['uu-lvls (h 1 2)]] ())
+        (kcur K () (rect-of xs nc (two? L ? (lct (lvmap (lvto (rev H)))) ct) (vs \ foldl (\ f a ['na f a]) h vs) vapp
+                    (f \ ['lam ['clo f]]) kdec (two? L ? (en \ vog (L + en)) vog) lzm)))
     (g 'bad != () ? (scare (g 'bad) nm)
-     (each (nm . (rnm . map cap cs)) (x \ pin IND x 1),
+     (trap (_ \
+     (each names (x \ pin IND x 1),
       usort 0 0 0 fT,
       pinax nm fT ['nv nm],
       each cTs (c \ (usort 0 0 0 (c 1), fields-le 0 0 0 (c 1) 0 np f, pinax <c (c 1) ['nv <c])),
       usort 0 0 0 rT,
       ucommit nm,
+       (keep nm (g 'famT) fT () id,
+        each (zip cs cTs) (c \ keep <<c (cx-pis ps (cx-pis (<c 1) (<c 2))) (>c 1) () id),
+        keep rnm (g 'rectT) rT (uon? 0 ? (lct id) ()) recr),
       pin RECT rnm [np nc ni ct],
       each cs (c \ pin CON <c (np + #(c 1))),
       pin BRIDGE nm ['hit (lcur (np + ni) () (_ \ ['ty nm]))],
       each cTs (c \ c @ [c _ fs] (pin BRIDGE c ['hit (lcur (np + #fs) () (as \ ('in . (c . as))))])),
-      pinax rnm rT (kcur K () (rect-of xs nc ct (vs \ foldl (\ f a ['na f a]) ['nv rnm] vs) vapp (f \ ['lam ['clo f]]) kdec vog lzm)),
       pin BRIDGE rnm ['hit (lcur K () (rect-of xs nc ct (vs \ ['nrec rnm]) (\ f a (f a)) (f \ f) (v \ v @ ('in . r) r ()) (en \ j \ 0) (m \ t \ t 0)))],
-      nm))))
+      nm)) 0 (a \ b \ (each names (x \ (pull IND x (), pull GLOB x ())), scare a b))))))
 
 ; --- uu2l: a closed term to a love form whose value is vof's answer (charms for nats,
 ; ('chain a b) for pairs); lof evaluates one. untrusted: chk/conv never use it, so a bug
@@ -919,9 +980,9 @@
       v (pin ELH 2 was, el-vof (el-env en d) ['lam z t])
     (el-esc d0 d d v ? 0 (el-solve g v)))
    (el-env en d) (: (go j) (j < d ? ([(el-fresh j) ['nv j]] . go (j + 1)) en) (go 0))
-   ; a level the match went under may not leave it
+   ; a level the match went under may not leave it. a name brings one only by its operands
    (el-esc d0 d e v0)
-   (: v (ung v0)
+   (: v (gl? v0 && !(any (el-esc d0 d e) (gargs v0)) ? 0 (ung v0))
     (v @ ['nv j] (charm? j && d0 <= j && j < d)
          ('clo . f . _) (el-esc d0 d (e + 1) (f ['nv e]))
          (two? v && (el-esc d0 d e <v || el-esc d0 d e >v))))
@@ -936,11 +997,12 @@
            [(ung f) (rev ms)])
     (go f T 0 ()))
    ; a head whose own body holds the scrutinee would hide it from the motive
+   ; conv is asked only of a value with s's own tag
    (el-has d s v)
    (? (gl? v) (el-has d s (ung v))
       (atom? v) 0
       (<v = 'clo) (el-has (d + 1) s (<>v ['nv d]))
-      (conv d v s || any (el-has d s) >v))
+      ((!(two? s) || <v == <(ung s)) && conv d v s || any (el-has d s) >v))
    (el-hides s d v ms) (two? s && el-has d <s v && !(any (el-has d <s) (map el-res ms)))
    (el-refold en R s d v)
    (: (go cs)
@@ -1021,10 +1083,15 @@
         r (el-pat f T @ [p _] (two? p && !(el-meta? p) ? [[t f T <p (el-size 0 p)]] ()))
       (atom? t ? (pin EL-CAND t [g r]), r))))
    ; the larger unfolding first: a head reads before the heads it is made of
-   (el-size d v) (? (gl? v) (el-size d (ung v))
-                    (atom? v) 1
-                    (<v = 'clo) (el-size (d + 1) (<>v ['nv d]))
-                    (el-size d <v + el-size d >v))
+   ; a value's nodes, unfolded, counted no further than 20000: only an order is asked of it
+   (el-size d v)
+   (: (go d v n)
+      (? (n >= 20000) n
+         (gl? v) (go d (ung v) n)
+         (atom? v) (n + 1)
+         (<v = 'clo) (go (d + 1) (<>v ['nv d]) n)
+         (go d >v (go d <v n)))
+    (go d v 0))
    (el-ins c l) (l @ (x . u) (x 4 > c 4 ? (x . el-ins c u) (c . l)) [c])
    (el-heads t)
    (? (nom? t) (two? (peep GLOB t 0) ? [t] ())
@@ -1255,20 +1322,33 @@
    ; pattern metavariable i, er0 er1 ..: named once
    (el-pmv i) (peep EL-PM i 0 @ k (nom? k ? k (intern ("er" + show i) @ k (pin EL-PM i k, pin EL-PM k 1, k))))
    (el-res v0) (: v (ung v0) (v @ ['nv k] (nom? k ? (peep (EL 0) k 0 @ m (two? m ? (el-res <m) v)) v) v))
-   (el-solve v w) (v @ ['nv k] (pin (EL 0) k [w], 1) 0)
+   (el-solve v w) (v @ ['nv k] (pin (EL 0) k [w], (peep EL 3 0 @ 0 0 l (pin EL 3 (k . l))), 1) 0)
+   ; th's answer, what it solved unsolved again where that is no
+   (el-try th) (: was (peep EL 3 0) _ (pin EL 3 ()) r (th 0) s (EL 3)
+                (r ? (pin EL 3 (was == 0 ? 0 (el-cat s was)), 1) (each s (k \ pin (EL 0) k 0), pin EL 3 was, 0)))
    (el-same? ['nv k] ['nv j]) (k = j)
    ; a metavariable applied is not first order: it waits for its own argument
    (el-flex? v) (ung v @ ['na f _] (: g (el-res f) (el-meta? g || el-flex? g)) 0)
-   (el-uni d a b)
+   ; one value, or one name glued with the very operands, is itself: nothing in it to solve
+   (el-uni d a b) (el-un 1 d a b)
+   ; two glues of one name try their operands first, unfolding nothing (u 0), then their values. not
+   ; where one value alone is a glue: andb true (andb x y) is to match as andb x y
+   (el-uns u d as bs) (two? as ? (two? bs && el-un u d <as <bs && el-uns u d >as >bs) (atom? bs))
+   (el-un u d a b)
+   (? (gl? a && gl? b && <>a == <>b &&
+       (: p (gargs a) q (gargs b)
+        (el-same-all? p q || gl? (a 3) == gl? (b 3) && #p = #q && el-try (_ \ el-uns 0 d p q)))) 1
    (: x (el-res a) y (el-res b)
-    (? (el-same? x y) 1
+    (? (x == y || el-same? x y) 1
        (el-meta? x) (el-solve x y)
        (el-meta? y) (el-solve y x)
+       (u == 0 && (gl? a || gl? b)) 0
        (el-flex? x || el-flex? y) (el-flex? x && el-pu d x y || el-flex? y && el-pu d y x)
        (two? x && two? y && <x == <y)
-        (<x = 'clo ? (el-uni (d + 1) (<>x ['nv d]) (<>y ['nv d]))
-          (: (go u w) (two? u && two? w ? (el-uni d <u <w, go >u >w) 0) (go >x >y)))
-       0))
+        (<x = 'clo ? (el-un u (d + 1) (<>x ['nv d]) (<>y ['nv d]))
+          u == 0 ? (el-uns 0 d >x >y)
+          (: (go p w) (two? p && two? w ? (el-un 1 d <p <w, go >p >w) 0) (go >x >y)))
+       0)))
    ; ?m x1 .. xn, the xs distinct levels: ?m is y with the xs abstracted, if y names no level
    ; past ?m's own and not ?m itself
    (el-spn v) (el-res v @ ['na f a] (el-spn f @ [m as] [m (el-cat as [a])] ()) g (el-meta? g ? [g ()] ()))
@@ -1325,8 +1405,9 @@
        (<u = 'na) (el-res (u 1) @ ['lam _] (el-vmetas d (el-app (el-res (u 1)) (u 2)))
                     (el-cat (el-vmetas d (u 1)) (el-vmetas d (u 2))))
        (catmap (el-vmetas d) >u)))
+   ; an unknown left in a value: a name brings one only by its operands
    (el-vopen? d v)
-   (: u (el-res v)
+   (: u (gl? v && !(any (el-vopen? d) (gargs v)) ? 0 (el-res v))
     (? (atom? u) 0
        (<u = 'nv) (el-meta? u)
        (<u = 'clo) (el-vopen? (d + 1) (<>u ['nv d]))
@@ -1419,10 +1500,10 @@
       (: ns (two? hs ? hs [hs])
          (wrap u) (u @ (h . w) ['pi h (R (assq h cx 1)) (wrap w)] (R G))
        (: Gt (wrap ns) (el cx en d b (V Gt) . ns)))
-     ; read back unfolded, so ifb's abstraction finds an atom a folded definition would hide
+     ; the atoms are picked from an unfolded reading, where no definition hides one; the tree reads folded
      ('bdec . hs) (: was (peep ELH 2 0)
-                     r (trap (_ \ (pin ELH 2 1, el cx en d (el-bdec cx R G t hs) G)) 0 (a \ b \ (pin ELH 2 was, scare a b)))
-                   (pin ELH 2 was, r))
+                     r (trap (_ \ (pin ELH 2 1, el-bdec cx R G t hs)) 0 (a \ b \ (pin ELH 2 was, scare a b)))
+                   (pin ELH 2 was, el cx en d r G))
      ['noconf h] (el cx en d (el-noconf cx en d R G t h) G)
      ; read back unfolded: a normal form is one spelling, where a fold may hide what another shows
      (('lin || 'nlin) . hs) (: was (peep ELH 2 0)
@@ -1465,7 +1546,7 @@
    ; it elaborates with UU : UU, as it is untrusted; defq checks its term with universes
    (elq nm T0 t0)
    ; each its own metavariables and patterns, so none outlives it
-   (: _ (pin EL 0 {}, pin EL 1 {}, pin EL 2 {}, pin GLUE 0 1)
+   (: _ (pin EL 0 {}, pin EL 1 {}, pin EL 2 {}, pin EL 3 0, pin GLUE 0 1)
       was (univ 0)
       T (sugar T0)
       t (trap (_ \ (: G (chk 0 0 0 T 'UU, pin ELH 0 (foldl (l \ c \ el-ins c l) () (catmap el-cand (el-uniq (el-cat (el-heads T) (peep ELH 1 ()))))), vog 0 T)

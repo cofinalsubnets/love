@@ -528,6 +528,15 @@ $(uuspec): src/tools/spec2uu.l test/spec.l | $(love0)
 	@mkdir -p $(@D)
 	@LOVE_NO_IMAGE= $(love0) src/tools/spec2uu.l > $@.tmp 2> out/.spec2uu.err < /dev/null \
 	   && mv $@.tmp $@ || { rm -f $@.tmp; cat out/.spec2uu.err; echo "FAIL $@: spec2uu does not lay"; exit 1; }
+# the corpus certified once by $m and laid for both kernels (src/tools/uuexport.l): lean's modules
+# and rocq's uugen.v. test_uulean and test_uugen read it, whichever runs first lays it
+uuexp = $(ho)/uuexp
+$(uuexp)/.built: $(ho)/love $(uuvc) $(uuspec) src/tools/uuexport.l src/tools/uu2lean.l src/tools/uu2coq.l \
+                 $(wildcard test/uu*.l test/proof/uu/*.l)
+	@echo 'LOVE	'$(uuexp) "(src/tools/uuexport.l on $m)"
+	@rm -rf $(uuexp); mkdir -p $(uuexp)/lean
+	@UUVC=$(uuvc_d) $m src/tools/uuexport.l $(uuexp)/lean > $(uuexp)/uugen.v || { tail -3 $(uuexp)/uugen.v; exit 1; }
+	@touch $@
 # test_clay -- (cparse (clay-show ast)) == ast over test/cc, the headers regenerate, and mooncc parses
 # their includers to the clay vc.l laid (test/gate/clayeq.l)
 test_clay: host $(uuvc) out/lib/gpark.h out/lib/love_data.ld
@@ -1059,9 +1068,8 @@ $(rocq_std)/.built: $(rocq_ver) test/gate/rocqstd.sh $(rocq_srcs)
 	@sh test/gate/rocqstd.sh "$(COQC)" $(rocq_std) $(rocq_srcs)
 coqc = $(COQC) -R $(abspath $(rocq_std))/Stdlib Stdlib
 # src/tools/uu2coq.l: a proof term checked by uu's kernel, re-checked by coqc
-test_uugen: host $(rocq_std)/.built $(uuvc) $(uuspec)
-	@echo 'LOVE	'test/proof/rocq/uugen.v "(src/tools/uu2coq.l on $m)"
-	@UUVC=$(uuvc_d) $m src/tools/uu2coq.l > test/proof/rocq/uugen.v
+test_uugen: host $(rocq_std)/.built $(uuexp)/.built
+	@cp $(uuexp)/uugen.v test/proof/rocq/uugen.v
 	@echo TEST test/proof/rocq/uugen.v "(coqc)"
 	@$(coqc) -q test/proof/rocq/uugen.v
 	@$(call vclean,uugen)
@@ -1122,12 +1130,9 @@ ifeq ($(LEAN),)
 test_uulean:
 	@sh test/gate/skip.sh gate-skip "test_uulean: skipped (needs lean)"
 else
-test_uulean: host $(uuvc) $(uuspec)
-	@rm -rf out/uulean; mkdir -p out/uulean
-	@echo 'LOVE	'out/uulean "(src/tools/uu2lean.l on $m)"
-	@UUVC=$(uuvc_d) $m src/tools/uu2lean.l out/uulean > out/uulean/order
-	@echo TEST out/uulean "(lean: the chain a module at a time, then the leaves' shards side by side)"
-	@sh test/gate/uulean.sh "$(LEAN)" out/uulean
+test_uulean: host $(uuexp)/.built
+	@echo TEST $(uuexp)/lean "(lean: the chain a module at a time, then the leaves' shards side by side)"
+	@sh test/gate/uulean.sh "$(LEAN)" $(uuexp)/lean
 endif
 
 # random IR via holo against objdump and llvm-mc, and the x86-64 encoder against itself
@@ -1170,12 +1175,14 @@ $(eval $(call uu_corpus,uumx,mx2uu,src/tools/mx.l))   # the +/* dispatch matrice
 $(eval $(call uu_corpus,uuvallaw,law2uu,test/law.l))   # test/law.l's rows, where they stand
 # uu proofs too slow for the corpus, each file over the corpus's uu chain and the ones before
 test_uuproof: host $(uuspec)
-	@echo TEST test/proof/uu/hoist.l test/proof/uu/sound.l test/proof/uu/keep.l test/proof/uu/cells.l test/proof/uu/cellsok.l test/proof/uu/box.l test/proof/uu/gen.l test/proof/uu/patch.l test/proof/uu/pull.l test/proof/uu/lin.l test/proof/uu/gcsize.l test/proof/uu/ring.l test/proof/uu/spec.l test/proof/uu/zbin.l test/proof/uu/form.l test/proof/uu/pdlay.l test/proof/uu/fmsd.l $(uuspec) "(the let law's soundness, the hoist keeps answers, what boxset leaves out needs no cell, prel.l lays the proved boxset, monadic factoring and pattern dag, test/patch.l's laws, the patch model's pull, lin's arithmetic, the pools stay bounded, nlin's ring, test/spec.l's headline laws, its closed asserts on binary integers, the shared form model and its run against ev, the pattern dag laid as forms answers the flat chain, the box laws of forms)"
+	@echo TEST test/proof/uu/hoist.l test/proof/uu/sound.l test/proof/uu/keep.l test/proof/uu/cells.l test/proof/uu/cellsok.l test/proof/uu/box.l test/proof/uu/gen.l test/proof/uu/patch.l test/proof/uu/pull.l test/proof/uu/lin.l test/proof/uu/gcsize.l test/proof/uu/ring.l test/proof/uu/spec.l test/proof/uu/zbin.l test/proof/uu/form.l test/proof/uu/pdlay.l test/proof/uu/fmsd.l test/proof/uu/fmres.l $(uuspec) "(the let law's soundness, the hoist keeps answers, what boxset leaves out needs no cell, prel.l lays the proved boxset, monadic factoring and pattern dag, test/patch.l's laws, the patch model's pull, lin's arithmetic, the pools stay bounded, nlin's ring, test/spec.l's headline laws, its closed asserts on binary integers, the shared form model and its run against ev, the pattern dag laid as forms answers the flat chain, the box laws of forms, ev's core as forms answers as the form)"
 	@{ cat test/00-init.l test/uu.l test/uubox.l test/uumono.l test/uupat.l test/uuearly.l test/uusound.l test/proof/uu/hoist.l test/proof/uu/sound.l test/proof/uu/keep.l \
 	  test/proof/uu/cells.l test/proof/uu/cellsok.l test/proof/uu/box.l src/tools/boxgen.l test/proof/uu/gen.l test/uulay.l test/uumx.l test/proof/uu/patch.l test/uuval.l test/uuvalband.l; \
 	  for f in pull lin gcsize ring spec zbin form pdlay fmsd; do cat test/proof/uu/$$f.l; echo "(puts \"$$f: ok\") (putc 10)"; done; \
 	  cat $(uuspec); echo '(puts "uuspecgen: ok") (putc 10)'; } \
 	  | $(gsh) test/gate/run.sh uuproof "$m" "uuproof: ok|cells: ok|cellsok: ok|pull: ok|lin: ok|gcsize: ok|ring: ok|spec: ok|zbin: ok|form: ok|pdlay: ok|fmsd: ok|uuspecgen: ok"
+	@{ cat test/00-init.l test/uu.l test/uubox.l test/uumono.l test/uupat.l test/uuval.l test/proof/uu/form.l test/proof/uu/fmres.l; \
+	  echo '(puts "fmres: ok") (putc 10)'; } | $(gsh) test/gate/run.sh uuproof-egg "env LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 $m" "fmres: ok"
 # prel.l's generated sections laid again from test/uubox.l, test/uumono.l and test/uupat.l, then a rebuild; test_uuproof fails while one is stale
 .PHONY: boxgen
 boxgen: host

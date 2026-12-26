@@ -7,9 +7,9 @@
 (test
  ; quoted data: () , an integer, a symbol by its bytes, a pair
  (defind fmdat () () (fdnil () fmdat) (fdint (z int) fmdat) (fdsym (s (list nat)) fmdat) (fdpair (a fmdat b fmdat) fmdat))
- ; the words: two? cap cup !, and . =
+ ; the words: two? cap cup !, and . = + - * < <=
  (defind fmop1 () () (o1two () fmop1) (o1cap () fmop1) (o1cup () fmop1) (o1not () fmop1))
- (defind fmop2 () () (o2cons () fmop2) (o2eq () fmop2))
+ (defind fmop2 () () (o2cons () fmop2) (o2eq () fmop2) (o2add () fmop2) (o2sub () fmop2) (o2mul () fmop2) (o2lt () fmop2) (o2le () fmop2))
  ; a name, a quote, (\ x b), (f a), (? c t e), (&& a b), a word's call, and a `:` as rows
  (defind fmtm () () (fmvar (n nat) fmtm) (fmq (d fmdat) fmtm) (fmlam (x nat b fmtm) fmtm) (fmapp (f fmtm a fmtm) fmtm)
    (fmif (c fmtm t fmtm e fmtm) fmtm) (fmand (a fmtm b fmtm) fmtm) (fmp1 (p fmop1 a fmtm) fmtm) (fmp2 (p fmop2 a fmtm b fmtm) fmtm)
@@ -57,10 +57,29 @@
      (fmval_rect (lam q fmres) (frok fvnil s) (lam z (frok fvnil s)) (lam t (frok fvnil s)) (lam a A b B (frok b s)) (lam e x b frout) v)
      (frok (fmbv (negb (fmbit v))) s)
      p)))
+ ; integers: -z, a product by signs, a < b by the sign of a - b. love's arithmetic past
+ ; integers is its own, so the words answer only of two
+ (defn fmzneg (pi z int int)
+   (lam z (coprod_rect (lam w int) (lam n (nat_rect (lam q int) zzero (lam m r (ii2 m)) n)) (lam n (ii1 (succ n))) z)))
+ (defn fmzmul (pi a int b int int)
+   (lam a b (coprod_rect (lam w int)
+     (lam m (coprod_rect (lam w int) (lam n (ii1 (mul m n))) (lam n (fmzneg (ii1 (mul m (succ n))))) b))
+     (lam m (coprod_rect (lam w int) (lam n (fmzneg (ii1 (mul (succ m) n)))) (lam n (ii1 (mul (succ m) (succ n)))) b))
+     a)))
+ (defn fmzlt0 (pi z int bool) (lam z (coprod_rect (lam w bool) (lam n false) (lam n true) z)))
+ (defn fmints (pi u fmval w fmval f (pi a int b int fmval) s (list fmslot) fmres)
+   (lam u w f s (fmval_rect (lam q fmres) frout
+     (lam a (fmval_rect (lam q fmres) frout (lam b (frok (f a b) s)) (lam t frout) (lam c C d D frout) (lam e x b frout) w))
+     (lam t frout) (lam c C d D frout) (lam e x b frout) u)))
  (defn fmp2v (pi p fmop2 u fmval w fmval s (list fmslot) fmres)
    (lam p u w s (fmop2_rect (lam q fmres)
      (frok (fvpair u w) s)
      (bool_rect (lam q fmres) frout (frok (fmbv (fmeqb u w)) s) (orb (fmclo u) (fmclo w)))
+     (fmints u w (lam a b (fvint (zadd a b))) s)
+     (fmints u w (lam a b (fvint (zadd a (fmzneg b)))) s)
+     (fmints u w (lam a b (fvint (fmzmul a b))) s)
+     (fmints u w (lam a b (fmbv (fmzlt0 (zadd a (fmzneg b))))) s)
+     (fmints u w (lam a b (fmbv (negb (fmzlt0 (zadd b (fmzneg a)))))) s)
      p))))
 
 ; --- the slots, as test/uusound.l's: one per name in a `:`, a read before its row takes the outer
@@ -151,7 +170,14 @@
        t)))
  (defn fmgo (pi o bool k nat s (list fmslot) e (list fmbnd) t fmtm fmres)
    (lam o k (nat_rect (lam q (pi s (list fmslot) e (list fmbnd) t fmtm fmres)) (lam s e t frfuel) (lam j go (fmstep o go)) k)))
- (defn fmrun (pi o bool k nat t fmtm fmres) (lam o k t (fmgo o k (lnil fmslot) (lnil fmbnd) t))))
+ (defn fmrun (pi o bool k nat t fmtm fmres) (lam o k t (fmgo o k (lnil fmslot) (lnil fmbnd) t)))
+ ; globals: names bound in the run's first frame, each slot full, an earlier one shadowing a later
+ (defn fmgl UU (total2 n nat fmval))
+ (defn fmgenv (pi G (list fmgl) (total2 e (list fmbnd) (list fmslot)))
+   (lam G (lrec fmgl (lam q (total2 e (list fmbnd) (list fmslot))) (tpair (lnil fmbnd) (lnil fmslot))
+     (lam p t ih (tpair (lcons fmbnd (tpair (pr1 p) (llen fmslot (pr2 ih))) (pr1 ih)) (fmnew (pr2 ih) (fsfull (pr2 p))))) G)))
+ (defn fmrung (pi o bool k nat G (list fmgl) t fmtm fmres) (lam o k G t (fmgo o k (pr2 (fmgenv G)) (pr1 (fmgenv G)) t)))
+ (elq fmrungnil (pi o bool k nat t fmtm (paths fmres (fmrung o k (lnil fmgl) t) (fmrun o k t))) (lam o k t rfl)))
 
 ; --- more fuel never changes an answer: a run either ran out or answers what a longer one does
 (test
@@ -224,11 +250,29 @@
  ; = on data, and on a lambda where the model stops
  (elq fmex7 (paths fmres (fmrun true 9 (fmp2 o2eq (fmq (fdpair (fmi 1) (fdsym fmsa))) (fmq (fdpair (fmi 1) (fdsym fmsa)))))
                      (frok (fvint (nint 1)) (lnil fmslot))) rfl)
- (elq fmex8 (paths fmres (fmrun true 9 (fmp2 o2eq (fmlam 0 (fmvar 0)) (fmlam 0 (fmvar 0)))) frout) rfl))
+ (elq fmex8 (paths fmres (fmrun true 9 (fmp2 o2eq (fmlam 0 (fmvar 0)) (fmlam 0 (fmvar 0)))) frout) rfl)
+ ; (+ 2 -3) is -1, (* -2 3) and (* 3 -2) -6, (< -1 0) and (<= 2 2) are 1; (+ 1 'a) is love's own
+ (elq fmex9 (paths fmres (fmrun true 9 (fmp2 o2add (fmq (fmi 2)) (fmq (fdint (zneg 2))))) (frok (fvint (zneg 0)) (lnil fmslot))) rfl)
+ (elq fmex10 (paths fmres (fmrun true 9 (fmp2 o2mul (fmq (fdint (zneg 1))) (fmq (fmi 3)))) (frok (fvint (zneg 5)) (lnil fmslot))) rfl)
+ (elq fmex10b (paths fmres (fmrun true 9 (fmp2 o2mul (fmq (fmi 3)) (fmq (fdint (zneg 1))))) (frok (fvint (zneg 5)) (lnil fmslot))) rfl)
+ (elq fmex11 (paths fmres (fmrun true 9 (fmp2 o2lt (fmq (fdint (zneg 0))) (fmq (fmi 0)))) (frok (fvint (nint 1)) (lnil fmslot))) rfl)
+ (elq fmex12 (paths fmres (fmrun true 9 (fmp2 o2le (fmq (fmi 2)) (fmq (fmi 2)))) (frok (fvint (nint 1)) (lnil fmslot))) rfl)
+ (elq fmex13 (paths fmres (fmrun true 9 (fmp2 o2add (fmq (fmi 1)) (fmq (fdsym fmsa)))) frout) rfl)
+ ; a global read, and a local name shadowing it
+ (defn fmG (list fmgl) (lcons fmgl (tpair 5 (fvint (nint 7))) (lnil fmgl)))
+ (elq fmex14 (paths fmres (fmrung true 9 fmG (fmp2 o2add (fmvar 5) (fmq (fmi 1))))
+                      (frok (fvint (nint 8)) (lcons fmslot (fsfull (fvint (nint 7))) (lnil fmslot)))) rfl)
+ (elq fmex15 (paths fmval (fmres_rect (lam q fmval) (lam v s v) (lam n fvnil) fvnil fvnil
+                        (fmrung true 9 fmG (fmapp (fmlam 5 (fmvar 5)) (fmq (fmi 2))))) (fvint (nint 2))) rfl))
 
-; --- forms to and from love: a name, a number, (quote d), (\ x b), (? ..), (&& ..), two? cap
-; cup nil? . =, (: n v .. b), else (f a). a result as a tree: [i n] [n] [s bytes] [p a b] [f]
-(: fm-syms '(qa qb qc qf qx)
+; --- forms to and from love: a name, a number, (quote d), (\ x .. b), (? ..), (&& ..), two? cap
+; cup nil? . = + - * < <=, (: n v .. b), else (f a ..) curried. a result as a tree: [i n] [n]
+; [s bytes] [p a b] [f]. two globals, love's and the run's first frame
+(: fm-syms '(qa qb qc qf qx qgd qgf)
+   fm-globs '((qgd (quote (2 3))) (qgf (\ qx (+ qx 1))))
+   _ (each fm-globs (g \ ev [': <g <>g]))
+   fm-ws ['. '= '+ '- '* '< '<=]
+   (fm-ix h l) (<l == h ? 0 (1 + fm-ix h >l))
    (fm-num s) (: (go l i) (? (atom? l) (scare 'fm-sym s) (<l == s) i (go >l (i + 1))) (go fm-syms 0))
    (fm-int n) (n < 0 ? ['i2 (-1 - n)] ['i1 n])
    (fm-sb s) (: t (show s) (map t ^#t))
@@ -236,6 +280,8 @@
    (fm-dat d) (? (== d ()) ['in 'fdnil] (charm? d) ['in 'fdint (fm-int d)] (nom? d) ['in 'fdsym (fm-bytes d)]
                  ['in 'fdpair (fm-dat <d) (fm-dat >d)])
    (fm-rows l) (atom? >l ? ['in 'fmend (fm-tm <l)] ['in 'fmrow (fm-num <l) (fm-tm <>l) (fm-rows >>l)])
+   (fm-lam l) (atom? >l ? (fm-tm <l) ['in 'fmlam (fm-num <l) (fm-lam >l)])
+   (fm-w2 h) ['in ('(o2cons o2eq o2add o2sub o2mul o2lt o2le) (fm-ix h fm-ws))]
    (fm-p1 h a) ['in 'fmp1 ['in (h == 'two? ? 'o1two h == 'cap ? 'o1cap h == 'cup ? 'o1cup 'o1not)] (fm-tm a)]
    ; a head by value, as @ lays it, reads as its name
    (fm-hd h) (? (== h (=)) '= (== h two?) 'two? (== h cap) 'cap (== h cup) 'cup (== h nil?) 'nil? (== h (.)) '. h)
@@ -246,20 +292,22 @@
                 (atom? f) ['in 'fmq (fm-dat f)]
                 (: h (fm-hd <f)
                    (? (h == 'quote) ['in 'fmq (fm-dat <>f)]
-                      (h == '\) ['in 'fmlam (fm-num <>f) (fm-tm <>>f)]
+                      (h == '\) (fm-lam >f)
                       (h == '?) (fm-if >f)
                       (h == '&&) (fm-and >f)
                       (memq h '(two? cap cup nil?)) (fm-p1 h (f 1))
-                      (h == '.) ['in 'fmp2 ['in 'o2cons] (fm-tm (f 1)) (fm-tm (f 2))]
-                      (h == '=) ['in 'fmp2 ['in 'o2eq] (fm-tm (f 1)) (fm-tm (f 2))]
+                      (memq h fm-ws && #f = 3) ['in 'fmp2 (fm-w2 h) (fm-tm (f 1)) (fm-tm (f 2))]
                       (h == ':) ['in 'fmlet (fm-rows >f)]
-                      ['in 'fmapp (fm-tm h) (fm-tm (f 1))])))
+                      (foldl (a \ x \ ['in 'fmapp a (fm-tm x)]) (fm-tm <f) >f))))
    (fm-lb l) (l @ ('in 'lcons _ c t) (c . fm-lb t) ())
    (fm-cv v) (v @ ('in 'fvnil) ['n] ('in 'fvint ('i1 n)) ['i n] ('in 'fvint ('i2 n)) ['i (-1 - n)]
                   ('in 'fvsym l) ['s (fm-lb l)] ('in 'fvpair a b) ['p (fm-cv a) (fm-cv b)] ['f])
    (fm-lv v) (? (== v ()) ['n] (charm? v) ['i v] (nom? v) ['s (fm-sb v)] (two? v) ['p (fm-lv <v) (fm-lv >v)] ['f])
-   fm-run ((cite 'uu) 'lof 'fmrun)
-   (fm-laid o f) ((fm-run (o ? 'true 'false) 400 (fm-tm f)) @
+   fm-run ((cite 'uu) 'lof 'fmrung)
+   ; the globals' values, each run in the model on its own
+   fm-G (foldr (n \ G \ ['in 'lcons 'fmgl ['chain (fm-num <n) (fm-run 'true 400 ['in 'lnil 'fmgl] (fm-tm <>n) @ ('in 'frok v _) v)] G])
+               ['in 'lnil 'fmgl] fm-globs)
+   (fm-laid o f) ((fm-run (o ? 'true 'false) 400 fm-G (fm-tm f)) @
                   ('in 'frok v _) ['ok (fm-cv v)] ('in 'frmiss n) ['missing (fm-syms n)] ('in 'frout) 'out 'fuel)
    (fm-love f) (trap (_ \ ['ok (fm-lv (ev f))]) 0 (a \ b \ (a == 'missing ? ['missing b] ['scare a b]))))
 
@@ -270,19 +318,20 @@
  ('out = fm-laid 1 '(= (\ qx qx) (\ qx qx))))
 
 ; seeded random forms: each one love answers as the run does, in one order or the other. where the
-; run misses a name love may answer, having dropped a dead read
+; run misses a name love may answer, having dropped a dead read. a lambda's parameters differ:
+; love binds a name given twice by how the call is laid
 (: (fm-gen seed n)
    (: (nx x) ((x * 1103515245 + 12345) % 2147483648)
       (r x k) ((x // 65536) % k)
       (sym x) (fm-syms (r x 5))
       ; a name read: mostly one in scope, ns, else now and then one that is not
-      (rd x ns) (? (r x 8 == 0) (sym x) (atom? ns) (r (nx x) 3) (ns (r (nx x) (tally ns))))
+      (rd x ns) (? (r x 8 == 0) (sym x) (r x 8 == 1) ('(qgd qgf) (r (nx x) 2)) (atom? ns) (r (nx x) 3) (ns (r (nx x) (tally ns))))
       (dat x d) (: k (d == 0 ? (r x 4) (r x 5)) y (nx x)
                   (? (k == 0) () (k == 1) (r y 5 - 1) (k == 2) ('(a b c) (r y 3)) (k == 3) (r y 2)
                      (. (dat y (d - 1)) (dat (nx y) (d - 1)))))
       (rows x d m a ns) (m == 0 ? [x a ns]
                           (: y (nx x) v (sym y) (form y d ns @ [w f] (rows w d (m - 1) (a + [v f]) (v . ns)))))
-      (form x d ns) (: y (nx x) z (nx y) k (d == 0 ? (r y 3) (r y 11))
+      (form x d ns) (: y (nx x) z (nx y) k (d == 0 ? (r y 3) (r y 15))
                   (two x) (form x (d - 1) ns @ [w a] (form w (d - 1) ns @ [u b] [u a b]))
                   (? (k == 0) [y (rd z ns)]
                      (k == 1) [y (r z 5 - 1)]
@@ -293,7 +342,13 @@
                      (k == 6) (form z (d - 1) ns @ [w c] (two w @ [u a b] [u ['? c a b]]))
                      (k == 7) (two z @ [u a b] [u ['&& a b]])
                      (k == 8) (form z (d - 1) ns @ [w a] [w [('(two? cap cup nil?) (r y 4)) a]])
-                     (k == 9) (two z @ [u a b] [u [(r y 2 ? '. '=) a b]])
+                     (k == 9) (two z @ [u a b] [u [(fm-ws (r y 7)) a b]])
+                     (k == 10) (: v (sym y) w (fm-syms ((fm-num v + 1 + r z 4) % 5)) (two z @ [u a c] (form u (d - 1) (v . w . ns) @ [t b] [t [['\ v w b] a c]])))
+                     (k == 11) (form z (d - 1) ns @ [w a] [w ['qgf a]])
+                     (k == 12) (: f (sym x) v (sym y) w (fm-syms ((fm-num v + 1 + r z 4) % 5))
+                                 (form z (d - 1) (v . w . ns) @ [t b] (two t @ [u a c] [u [': f ['\ v w b] [f a c]]])))
+                     ; an integer read through a word that is not symmetric
+                     (k == 13) (: v (sym y) [z [': v (r z 5 - 1) [('(- < <= .) (r y 4)) v (r (nx z) 5 - 1)]]])
                      (rows z (d - 1) (1 + r z 3) () ns @ [w rs ms] (form w (d - 1) ms @ [u b] [u (': . rs + [b])]))))
       (gen x m a) (m == 0 ? a (: y (nx x) (form y 5 () @ [w f] (gen w (m - 1) (f . a)))))
     (gen seed n ()))
@@ -309,5 +364,5 @@
 (test
  ; a row calling a lambda bound below it, once: the lambda holds its slot from the start
  (: f '(: qa (qf 1) qf (\ qx qx) qa) (['ok ['i 1]] = fm-laid 1 f && ['ok ['i 1]] = fm-love f))
- ; 300 forms: none disagree, and more than half answer a value both ways
- (: d (fm-diff 300) (atom? (d 3) && d 2 > 150)))
+ ; 300 forms: none disagree, and over two in five answer a value both ways
+ (: d (fm-diff 300) (atom? (d 3) && d 2 > 120)))

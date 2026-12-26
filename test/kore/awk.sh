@@ -62,6 +62,78 @@ aw convfmt  'BEGIN{CONVFMT="%.2g"; x=3.14159; print (x "")}'
 aw vflag    -v x=7 'BEGIN{print x, x+1}'
 aw dynre    'BEGIN{r="^b"; if("bob" ~ r) print "dyn-ok"}'
 aw endonly  'END{print NR, $0}'
+# pipes: out, in, several at once, closed for their status, stdout flushed ahead of each
+aw pipeout  'BEGIN{print "h"; print "z" | "sort"; print "a" | "sort"; close("sort"); print "tail"}'
+aw pipeord  '{print $1 | "cat >/dev/null; echo " NR}'
+aw pipecat  'BEGIN{s="sort"; print "b\na" | s " -r"; close(s " -r"); print "end"}'
+aw pipefmt  '{printf "%s-%d\n", $1, $2 | "sort -r"}'
+aw closest  'BEGIN{print 1 | "cat >/dev/null; exit 3"; print close("cat >/dev/null; exit 3"), close("nope"); "exit 4" | getline; print close("exit 4"), system("exit 5")}'
+aw fflush   'BEGIN{c="cat >/dev/null"; print "x" | c; print fflush(c), fflush("none"), fflush()}'
+aw devout   'BEGIN{print "b"; print "a" > "/dev/stdout"; print "e" > "/dev/stderr"; print "c"}'
+aw glcmd    '{"echo x y z" | getline; print NR, NF, $2, $0}'
+aw glcmdv   'BEGIN{while (("echo 1; echo 007" | getline l) > 0) print l, (l == 7); "echo " "hi" | getline q; print q}'
+aw glrerun  'BEGIN{"echo a; echo b" | getline x; close("echo a; echo b"); "echo a; echo b" | getline y; print x y}'
+aw glmain   'NR==1{getline; print "after", $0, NR; next} {print "rest", $0} END{print getline, $0}'
+aw glmainv  'BEGIN{print getline x, x, NR, $0 "."; while (getline > 0) n++; print n, NR, $0; print getline}'
+aw glfile   -v f="$awkin" 'BEGIN{while ((getline l < f) > 0) n++; print n, l; close(f); getline < f; print $1, NF, NR; print (getline y < "/nonexistent"), (getline y < "/")}'
+aw glmixed  '{"echo " $1 | getline v; getline w < "-"; print v, NR}'
+aw glcond   'BEGIN{if ("echo 5" | getline > 0) print $0 + 1; a["k"]; "echo q" | getline a["k"]; print a["k"]}'
+# a command run per record leaves the input alone, across a gulp
+seq 1 3000 | awk 'NR % 1000 == 0 {"echo c" NR | getline v; print v} END{print NR}' > "$g"
+seq 1 3000 | korerun awk 'NR % 1000 == 0 {"echo c" NR | getline v; print v} END{print NR}' > "$o"; same "awk getline over a gulp"
+# strftime: every letter, the flags, a zone and utc
+for z in UTC0 XYZ-9:30 EST5EDT,M3.2.0,M11.1.0; do
+  for s in 0 17357760 1700000000 1609459199 1230768000 -1; do
+    c='BEGIN{print strftime("%a %A %b %B %c %C %d %D %e %F %g %G %h %H %I %j %k %l %m %M %n %p %r %R %s %S %t %T %u %U %V %w %W %x %X %y %Y %z %Z %%", '$s')
+             print strftime("%-d %_m %05e %^a %#Z %#p %10Y %12B %Od %-H", '$s'), strftime("%F %T %Z", '$s', 1)}'
+    TZ=$z LC_ALL=C awk "$c" > "$g"; TZ=$z korerun awk "$c" > "$o"; same "awk strftime $s, TZ=$z"
+  done
+done
+aw strfnow  'BEGIN{print length(strftime()), (systime() - strftime("%s") < 2), strftime("", 0) "."; "date +%s" | getline t; print (systime() - t < 2)}'
+# mktime: fields carried over, the DST word, a skipped hour and one told twice, run after run
+cat > "$ho/.kore-mk" <<'E'
+2024 02 30 25 61 -5
+2024 1 1 0 0 0
+2024 13 1 0 0 0
+2024 0 0 0 0 0
+1969 12 31 23 59 59
+2024 11 3 1 30 0
+2024 3 10 2 30 0
+2024 11 3 1 30 0
+2024 7 1 0 0 0
+2024 11 3 1 30 0 0
+2024 11 3 1 30 0 1
+2024 3 10 2 30 0 0
+2024 3 10 2 30 0 1
+2024 7 1 0 0 0 0
+2024 1 1 0 0 0 1
+2024 10 27 1 30 0
+2024 3 31 2 30 0
+  2024  1 2 3 4 5.7 x
+2024 1 1
+a b c d e f
+2024 -14 -40 -30 -70 -100
+E
+for z in UTC0 America/New_York Europe/Paris Europe/Dublin Australia/Lord_Howe EST5EDT,M3.2.0,M11.1.0 XYZ-9:30; do
+  TZ=$z awk '{print $0 ":", mktime($0), mktime($0, 1)} END{print mktime("")}' "$ho/.kore-mk" > "$g"
+  TZ=$z korerun awk '{print $0 ":", mktime($0), mktime($0, 1)} END{print mktime("")}' "$ho/.kore-mk" > "$o"; same "awk mktime, TZ=$z"
+done
+# ENVIRON, and ARGV as the input is walked by it
+export KORE_AWK_E=007 KORE_AWK_F='a=b c'
+aw environ  'BEGIN{e = ENVIRON["KORE_AWK_E"]; print e, (e == 7), ENVIRON["KORE_AWK_F"], ("KORE_NONE" in ENVIRON), (length(ENVIRON) > 2)}'
+aw envout   'function f(a) {a["KORE_Q"] = "ref"}
+             BEGIN{ENVIRON["KORE_A"] = "x"; system("echo $KORE_A $KORE_AWK_E"); print "in" | "cat; echo $KORE_A"; close("cat; echo $KORE_A")
+             "echo $KORE_A" | getline v; print v; f(ENVIRON); system("echo $KORE_Q"); ENVIRON["KORE_B"]; system("echo ${KORE_B-unset}")
+             delete ENVIRON["KORE_AWK_E"]; ENVIRON["a=b"] = 1 ""; system("echo ${KORE_AWK_E-gone}; env | grep -c ^a=b")}'
+aw envtz    'BEGIN{ENVIRON["TZ"] = "XYZ-3"; print strftime("%Z %H", 0), mktime("1970 1 1 3 0 0"); ENVIRON["TZ"] = "UTC0"; print strftime("%Z %H", 0)}'
+aw envnone  'BEGIN{delete ENVIRON; system("/usr/bin/env | /usr/bin/grep -c KORE")}'
+aw argv     'BEGIN{for (i = 1; i < ARGC; i++) print i, ARGV[i], (ARGV[i] == 7); print ARGC}' a b=1 007
+aw argvadd  'BEGIN{ARGV[1] = ""; ARGV[ARGC++] = "'"$awkin"'"; ARGV[ARGC++] = "v=3"} {print FILENAME, FNR, $1} END{print v}' /nonexistent
+aw argvdel  'BEGIN{delete ARGV[1]; ARGC = 5; ARGV[4] = "'"$awkin"'"} {print $1, ARGC}' /nonexistent
+aw argvcut  'BEGIN{ARGC = 1} {print FILENAME "|" $1}' /nonexistent
+aw argvlive 'FNR == 1 {n++; if (n < 3) ARGV[ARGC++] = FILENAME} END{print NR, n, ARGC}' "$awkin"
+aw argvget  'BEGIN{while (getline > 0) n++; print n, NR, FILENAME}' x=1 "$awkin" "$awkin"
+aw argvstd  '{print x, FILENAME} END{print FILENAME}' x=1 - x=2
 # the exit code is awk's, and exit outside END still runs END
 korerun awk '{exit 3} END{print "end ran"}' < "$awkin" > "$o" 2>/dev/null; r=$?
 [ $r -eq 3 ] && [ "$(cat "$o")" = "end ran" ] || fail "kore awk exit (exit $r): $(cat "$o")"
@@ -85,4 +157,4 @@ ac '[ 日本][é  ][ é][語]' '日本語' 'sprintf("[%3.2s][%-3s][%3c][%c]", $0
 ac '2 -é-' 'éa' 'gsub(/a*/, "-") " " $0'
 ac '3 XaXcX' 'abc' 'gsub(/b*/, "X") " " $0'
 ac "3 $(printf '\377')" "$(printf 'a\377b')" 'length($0), substr($0, 2, 1)'
-echo "kore: awk (41 checks byte-identical to gawk, the exit code, -f, the refusal) ok"
+echo "kore: awk (99 checks byte-identical to gawk, the exit code, -f, the refusal) ok"

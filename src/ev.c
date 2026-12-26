@@ -362,11 +362,12 @@ static Ana(ana_v) {
    return push(g, 3, c1_var, x, eget(*c, EStack)); } } }
 
 static Cata(c1_var) {
- word v = pop1(g), i = (word) es_len(pop1(g)); // stack inset
+ word v = pop1(g), i = (word) es_len(pop1(g)), j = -1; // stack inset
  for (word l = eget(*c, EImps); !zerop(l); l = B(l), i++)
   if (eql(g, v, A(l))) goto out;
  for (word l = eget(*c, EArgs); !zerop(l); l = B(l), i++)
-  if (eql(g, v, A(l))) break;
+  if (eql(g, v, A(l))) j = i;                  // a repeated param: its last
+ i = j;
 out:
  return Kp -= 2,
         Kp[0].ap = lvm_arg,

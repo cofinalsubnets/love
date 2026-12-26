@@ -1,5 +1,5 @@
 #!/bin/sh
-# test/kore/sed.sh -- sed: s///gp, y, {}, d/p/q, addresses, -E/-e/-i and the per-file model
+# test/kore/sed.sh -- sed: every verb, address and flag it has, and the per-file model
 . "$(dirname "$0")/common.sh"
 
 printf 'abc\nxbz\nzzz\nq4\nw5\n' > "$ho/.sd1"
@@ -44,6 +44,21 @@ printf 'p\aq\np\fq\np\rq\np\tq\np\vq\nanb\nab\n' > "$ho/.sd4"
 for sc in 's/p\aq/X/' 's/p[\a]q/Y/' 's/p\fq/X/' 's/p[\f]q/Y/' 's/p\rq/X/' 's/p[\r]q/Y/' \
           's/p\tq/X/' 's/p[\t]q/Y/' 's/p\vq/X/' 's/p[\v]q/Y/' 's/a\n*b/X/' 's/a[\n]*b/Y/'; do
   bothrc "sed '$sc'" sed "$sc" "$ho/.sd4"
+done
+rm -f "$ho/.sd4"
+# a character by number, in the pattern, a bracket, an address and the replacement; a nul is a
+# character as any other there and in the text
+printf 'ab\0\0\0\na\0b\n\0\nA^b*\nab\n' > "$ho/.sd4"
+for sc in 's/\x00\+$/\x00/g' 's/\x00/N/g' 's/a\x00*/[&]/' 's/\x00*$//' 's/^\x00$/e/' 's/b/\x00/g' 's/b/<\x00&\x00>/' \
+          's/[\x00b]/N/g' 's/[^\x00]/N/g' 's/[\x00-\x01]/N/g' 's/\(\x00\)\1/<\1>/' 's/\x00\{2\}/T/' 's/b\|\x00/N/g' \
+          's/\o0/N/g' 's/\d000/N/g' 's/\c@/N/g' 's/a.b/D/' 's/[^a]/N/g' 's/[[:cntrl:]]/N/g' 's/\W/N/g' 's/\S/N/g' \
+          's/\w/N/g' 's/\s/N/g' 's/\x00/N/I' '/\x00/d' '/a\x00b/!d' '/^\x00$/,$d' 'y/\x00b/N\x00/' 's/$/\x00/;l' \
+          's/\x61/X/' 's/\x41/\x42/' 's/\x5e/X/' 's/\x2a/X/' 's/b/\x26/' 's/b/\x5c/' 's/[\x5ea]/X/g' 's/a/\x0/' 's/a/\xg/'; do
+  bothrc "sed '$sc' over nuls" sed "$sc" "$ho/.sd4"
+  ( export LC_ALL=C.UTF-8; bothrc "sed '$sc' over nuls, utf-8" sed "$sc" "$ho/.sd4" ) || exit 1
+done
+for sc in 's/\x00+$/\x00/' 's/(a|\x00)+/<&>/g' 's/\x00{2,}/T/' 's/\x00?b/N/'; do
+  bothrc "sed -E '$sc' over nuls" sed -E "$sc" "$ho/.sd4"
 done
 rm -f "$ho/.sd4"
 # and past ascii: a whole character, as GNU's in a utf-8 locale
@@ -121,5 +136,41 @@ for i in -i.bak --in-place=.orig -i -ni; do
 done
 korerun sed -f "$S/nosuch" "$S/in" > /dev/null 2>&1; r=$?; [ $r -eq 4 ] || fail "kore sed -f of no file (rc $r)"
 rm -rf "$S"
-echo "kore: sed (s///gp + y + {} + d/p/q + addresses + -E/-e/-i, the per-file model, GNU-identical, exits 1/2) ok"
+# the rest of the verbs over six lines, the last unterminated in .sd6: the hold space, the many-line
+# pattern space, branches, text, files read and written, and what is refused
+seq 1 6 > "$ho/.sd5"; printf 'a\nb a\nab\nx' > "$ho/.sd6"; printf 'r1\nr2' > "$ho/.sdr"
+for sc in '1!G;h;$!d' '$!N;$!D' '$!N;P;D' 'N;N;s/\n/-/g' ':a;$!{N;ba};s/\n/,/g' 'H;$!d;x;s/\n/,/g' 'x;1d;G' \
+          '$!N;/^\(.*\)\n\1$/!P;D' '/2/{x;p;x;}' 'n;d' '$!{h;d};x;G' '2{h;d};5G' '/4/{g;p};h' 'z;s/^$/E/' \
+          's/1/X/;n;t;d' 'ta;s/1/X/;ta;d;:a' 's/1/X/;T;d' '{:a;n;ba}' '/1/{:l;n;/4/q;bl}' 'b nope' ':' 'b}' \
+          '2q5' '2Q7' '2,3Q' '$=' '=;d' '2l;3l 1' '0,/1/d' '1,/1/d' '0,3p' '0p' '2~3d' '0~3!d' '3,+1d' '+2d' \
+          '\,3,d' '/2/,/3/Id' '5,2d' '/5/,2d' '/2/,4{N;N;N;s/\n/-/g;p}' '/2/{s//Y/}' 's//Y/' '2!!d' '2pp' '2{p}p' \
+          'a foo' 'a\  foo\nbar' 'a' 'i\' '2,3c X' '2,3!c X' '$!c X' '1{a foo}' '1a foo;p' "$(printf '2{a A\nn;p}')" \
+          "$(printf '2{a A\nQ}')" "$(printf 'a\\\n  one\\\ntwo')" "$(printf '2a A\n2r %s' "$ho/.sdr")" \
+          "2r $ho/.sdr" "R $ho/.sdr" "R $ho/.sdr
+R $ho/.sdr" "r $ho/.sd-none" r "$(printf '/B/!{1{s/$/\\nB/;a A\nD\n}};p')" 'y/12/\n3/;N;P;D' 's/3/a\x26b/' "$(printf '#n\np')"; do
+  for f in "$ho/.sd5" "$ho/.sd6"; do bothrc "sed '$sc'" sed "$sc" "$f"; done
+done
+printf 'aXbXcX\nab\n' > "$ho/.sd5"
+for sc in 's/X/Y/2' 's/X/Y/2g' 's/X/Y/3p' 's/x/Y/Ig' 's/X/Y/0' 's/X/Y/gg' 's/a\|b/<\0>/2' 's/b*/-/2' 's/\x41/q/;s/\d097/q/' \
+          's/X/\n/g;l' 's&X&[\&]&' 's/X/Y/ ; p' "$(printf 's/X/a\nb/')"; do
+  bothrc "sed '$sc'" sed "$sc" "$ho/.sd5"
+done
+sw='s/X/Y/w .sdw1
+/a/w .sdw2
+$!{N;W /dev/stdout
+}'
+bothrc -C "$ho" "sed w, W and s///w" sed -n "$sw" .sd5
+( cd "$ho" && cat .sdw1 .sdw2 > .kore-o && rm -f .sdw1 .sdw2
+  sed -n "$sw" .sd5 > /dev/null; cat .sdw1 .sdw2 > .kore-g ) && [ -s "$g" ] && same "sed's w files" || fail "sed's w files"
+for f in -z "-z -s" "-s" "-n -s" "-l 5"; do for sc in '$=' 'N;s/\n/,/' 'l' '1i x' 'H;$!d;x' 'R '"$ho/.sdr"; do
+  # shellcheck disable=SC2086
+  bothrc "sed $f '$sc'" sed $f "$sc" "$ho/.sd6" "$ho/.sdr"
+done; done
+for f in 3q 3Q '$!N;s/\n/ /' '1!G;h;$!d' '$a z'; do
+  for s in g o; do printf 'a\nb\nc\nd\n' > "$ho/.sdi$s"; printf 'e\nx' > "$ho/.sdj$s"; done
+  sed -i "$f" "$ho/.sdig" "$ho/.sdjg"; korerun sed -i "$f" "$ho/.sdio" "$ho/.sdjo"
+  cmp -s "$ho/.sdig" "$ho/.sdio" && cmp -s "$ho/.sdjg" "$ho/.sdjo" || fail "kore sed -i '$f' vs GNU"
+done
+rm -f "$ho"/.sd5 "$ho"/.sd6 "$ho"/.sdr "$ho"/.sdw? "$ho"/.sd[ij][go]
+echo "kore: sed (every verb but e F v, s's flags, the addresses, -E/-e/-f/-i/-s/-z, GNU-identical, exits) ok"
 echo "kore: the missing final newline is data (sed/rev/head/tail, and head -N) ok"

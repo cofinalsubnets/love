@@ -25,8 +25,8 @@ pthread_t pthread_self(void) {
   if (!__love_mt.threads) return PtMain;
   void *tp = __love_tp();                       /* x64's first thread has a base by now */
   if (!tp || tp == __love_mt.mtp) return PtMain;
-#if defined(__aarch64__)
-  if (__love_mt.tlsimg) tp = *(void **) tp;
+#ifndef TlsSelfEnd
+  if (__love_mt.tlsimg) tp = *TlsRec(tp);
 #endif
   return (pthread_t) tp; }
 
@@ -173,10 +173,12 @@ int pthread_create(pthread_t *t, pthread_attr_t const *at, void *(*fn)(void *), 
   char *low = (char *) d;
   void *tls = d;
   d->self = d;
-#if defined(__aarch64__)
+#ifndef TlsSelfEnd
   if (__love_mt.tlsimg) {
-    low = (char *) (((unsigned long) d - __love_mt.tlsoff - __love_mt.tlsblk) & ~(al - 1));
-    tls = low, __love_tlscopy(low), *(void **) low = d; }
+    unsigned long front = __love_mt.tlsoff > 0 ? (unsigned long) __love_mt.tlsoff : TlsFront;
+    low = (char *) (((unsigned long) d - front - __love_mt.tlsblk) & ~(al - 1));
+    tls = low + front - __love_mt.tlsoff;
+    __love_tlscopy(tls), *TlsRec(tls) = d; }
 #else
   if (__love_mt.tlsimg) __love_tlscopy(d), low -= __love_mt.tlsblk;
 #endif
@@ -186,13 +188,13 @@ int pthread_create(pthread_t *t, pthread_attr_t const *at, void *(*fn)(void *), 
   void **sp = (void **) (((unsigned long) low - 16) & ~15UL);
   sp[0] = (void *) __pt_start; sp[1] = d;     /* the leaf calls sp[0](sp[1]) */
 #ifdef __i386__
-  /* i386's thread pointer is a gdt segment based at sp[1], so gs:0 reads d; the leaf
+  /* i386's thread pointer is a gdt segment based at d, whose first word is itself; the leaf
    * loads gs from sp[2] */
   struct { unsigned entry, base, limit, flags; } u = { ~0u, 0, 0xfffff, 0x51 };   /* 32-bit, 4K pages, usable */
   if (!__love_mt.tls) {
     if (sc1(NR_set_thread_area, (long) &u) < 0) { munmap(m, (long) ss); return EAGAIN; }
     __love_mt.tls = (int) u.entry; }
-  u.entry = (unsigned) __love_mt.tls; u.base = (unsigned) &sp[1];
+  u.entry = (unsigned) __love_mt.tls; u.base = (unsigned) d;
   sp[2] = (void *) (long) (__love_mt.tls * 8 + 3);
   tls = &u;
 #endif

@@ -1117,6 +1117,9 @@
  (elq addzero (pi n nat (paths nat (add n 0) n)) (lam n (nind n rfl (lam k r (cong (lam y (succ y)) r)))))
  (elq demorg (pi a bool b bool h (paths bool (andb (negb a) (negb b)) false) (paths bool (orb a b) true)) (lam a b (ifb a (lam e h rfl) (lam e (ifb b
    (lam e2 h rfl) (lam e2 h (bdec h)))))))
+ ; what a lemma's type puts in a hole reads back by these names
+ (elfold '(bxbox bxfirst bxreach bxnear bxset bxhoist bxlamq bxnames bxlam lmem lcount lcat lpos llen
+           sdbx sdnames sdhoist sdcset sdvonce natgtb nateqb andb orb negb))
  (elq sdcsafe
    (pi r sdtm c nat hc (paths bool (lmem c (sdcset r)) true) (paths bool (andb (lmem c (sdnames (sdhoist r))) (bxsafe (succ c) (sdbx (sdhoist r)))) true))
    (lam r c hc (let X (sdbx r) (let H (bxhoist (sdbx r)) (let v (succ c) (let hf
@@ -1283,5 +1286,6 @@
    (pi o bool k nat r sdtm hch (paths bool (sdchain r) true) hp (paths bool (sdrowspure r) true) hn (paths bool (sdnf (sdrunh o k (sdlet r))) true) (sdrelw
      (sdrun o k (sdlet r)) (sdrunhb o k (sdlet r))))
    (lam o k r hch hp hn (rw (sym (sdkeep _ _ _ hp hn)) (sdcellsok _ _ _ hch)))))
+(test (elfold ()))
 (puts "cellsok: ok")
 (putc 10)

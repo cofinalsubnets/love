@@ -1,8 +1,7 @@
 ; src/apps/kore/awk.l -- awk, the POSIX dialect; each regex compiled once and cached. not here:
-; getline, output pipes, an RS other than newline, ARGV/ARGC/ENVIRON, and printf's `*` width
-; and `#` flag. also the shell's printf, over the same number engine.
+; an RS other than newline, and printf's `*` width and `#` flag. also the shell's printf, over the same number engine.
 (module 'kore
-(borrow '(posix text re))
+(borrow '(posix text re cal))
 
 (:
    ; -- values --------------------------------------------------------------
@@ -592,7 +591,7 @@
    aw-rels '("<" "<=" "==" "!=" ">=" ">")
    aw-bis '("length" "substr" "index" "split" "sub" "gsub" "match" "sprintf"
             "sin" "cos" "atan2" "exp" "log" "sqrt" "int" "rand" "srand"
-            "tolower" "toupper" "system" "close")
+            "tolower" "toupper" "system" "close" "fflush" "strftime" "systime" "mktime")
    ; can this token open an operand -- the whole of concatenation's grammar
    (aw-starts? ts)
     (two? ts &&
@@ -625,8 +624,14 @@
                       (aw-want r3 ")" "expected ) after the arguments" @ r4
                          [(elem v aw-bis ? ['bi v es] ['call v es]) r4])
                       ())))
-             'kw (aw-err ("`" + v + "' is not an expression"
-                          + (v @ "getline" " (getline is out of dialect)" "")))
+             'kw
+              (v @ "getline"
+                 (aw-getvar r ng @ [lv r2]
+                   (aw-op? r2 "<" ?
+                      (aw-e-prim >r2 ng @ [f r3] [['getl "<" lv f] r3] ())
+                      [['getl () lv ()] r2])
+                   ())
+                 (aw-err ("`" + v + "' is not an expression")))
              (?- (aw-err ("unexpected `" + (string? v ? v "") + "'"))
               (aw-op? ts "$") (aw-e-prim r ng @ [e r2] [['field e] r2] ())
               (aw-op? ts "!") (aw-e-un r ng @ [e r2] [['not e] r2] ())
@@ -638,6 +643,11 @@
                  (aw-want r2 ")" "expected )" @ r3
                     (two? >es ? [['glist es] r3] [['grp <es] r3]))
                  ())))))
+   ; the name a getline reads into -> [lvalue rest], () for the record
+   (aw-getvar ts ng)
+    (aw-k? ts 'name || aw-op? ts "$" ?
+       (aw-e-prim ts ng @ [e r] (aw-lval? e ? [e r] (aw-err "getline wants a variable")) ())
+       [() ts])
    (aw-e-post ts ng)
     (aw-e-prim ts ng @ [e r]
       ((aw-op? r "++" || aw-op? r "--") && aw-lval? e ?
@@ -670,12 +680,21 @@
           (aw-starts? m ? (aw-e-add m ng @ [b m2] (go ['cat n b] m2) ()) [n m])
          (go a r))
       ())
+   ; "cmd" | getline: the command is a whole concatenation
+   (aw-e-pipe ts ng)
+    (aw-e-cat ts ng @ [a r]
+      (: (go n m)
+          (aw-op? m "|" && aw-kwd? >m "getline" ?
+             (aw-getvar >>m ng @ [lv m2] (go ['getl "|<" lv n] m2) ())
+             [n m])
+         (go a r))
+      ())
    ; non-associative, like awk: a < b < c is a parse error there and here too,
    ; which is why this takes one relop and stops
    (aw-e-rel ts ng)
-    (aw-e-cat ts ng @ [a r]
+    (aw-e-pipe ts ng @ [a r]
       (aw-k? r 'op && elem <><r (ng ? '("<" "<=" "==" "!=" ">=") aw-rels) ?
-         (aw-e-cat >r ng @ [b r2] [['cmp <><r a b] r2] ())
+         (aw-e-pipe >r ng @ [b r2] [['cmp <><r a b] r2] ())
          [a r])
       ())
    (aw-e-match ts ng)
@@ -739,14 +758,13 @@
               (aw-stmt m2 @ [s r2] (go r2 (s . acc)) ())))
        (go r ()))
    (aw-redir ts)                                 ; -> [redir rest]
-    (? (aw-op? ts ">" || aw-op? ts ">>")
+    (aw-op? ts ">" || aw-op? ts ">>" || aw-op? ts "|" ?
        (<><ts @ mode
           (aw-e-cat >ts 1 @ [e r] [[mode e] r] ()))
-       (aw-op? ts "|") (aw-err "output pipes are out of dialect")
        [() ts])
    (aw-prargs ts)                                ; print's list -> [args redir rest]
     (aw-k? ts 'nl || aw-op? ts ";" || aw-op? ts "}" || aw-eof? ts
-     || aw-op? ts ">" || aw-op? ts ">>" ?
+     || aw-op? ts ">" || aw-op? ts ">>" || aw-op? ts "|" ?
        (aw-redir ts @ [rd r] [() rd r] ())
        (aw-elist ts 1 () @ [es r]
          ; `print (a, b)` is the whole list in brackets, not one grouped operand
@@ -854,17 +872,19 @@
 
    ; -- the runtime ---------------------------------------------------------
    ; E carries the world: 'g globals, 'loc the frame or (), 'fn functions, 'rec the record,
-   ; 'raws its split, 'flds the touched slots, 'fs its separator, 're the regex cache, 'ports
-   ; the open redirections, 'ranges the ranges that are on, 'ph the phase
+   ; its split, 'flds the touched slots, 'fs its separator, 're the regex cache, 'ports
+   ; the open redirections, 'order their keys, newest first, 'ranges the ranges that are on,
+   ; 'ph the phase, 'argi the ARGV slot last looked at, 'cur the operand being read
    (aw-new fns)
     (: E {} g {}
        (pins E 'g g  'fn fns  'loc ()
                'flds 'none  'raws 'none  'fs " "  'rec ""  're {}
-               'ports {}  'ranges {}  'ph 'begin,
+               'ports {}  'order ()  'ranges {}  'ph 'begin,
         pins g "FS" " "  "OFS" " "  "ORS" "\n"
                "NR" 0  "NF" 0  "FNR" 0
                "SUBSEP" (string 28)  "CONVFMT" "%.6g"  "OFMT" "%.6g"
-               "FILENAME" ""  "RSTART" 0  "RLENGTH" -1,
+               "FILENAME" ""  "RSTART" 0  "RLENGTH" -1
+               "ENVIRON" (foldl (t \ w \ w @ (k + "=" + v) (pin t k (aw-mk v)) t) {} (environ 0)),
         E))
    (aw-g E) (E 'g)
    (aw-sv E v) (aw-str v (peep (aw-g E) "CONVFMT" "%.6g"))
@@ -1052,6 +1072,7 @@
           'post (aw-anstep <>e (aw-anl <>>e) 1)
           'bi (aw-anbi <>e <>>e)
           'call (aw-ancall <>e <>>e)
+          'getl (aw-angetl <>e <>>e <>>>e)
           'glist (aw-err "a parenthesised list is only usable before `in'")
           (aw-err "internal: an expression shape with no analyser"))
    ; nf is owed by the lazy split, so reading it opens the record first
@@ -1245,16 +1266,49 @@
                           (pin E 'seed v, rng-set v, old)))
           "tolower" (E \ aw-down (s0 E))
           "toupper" (E \ aw-up (s0 E))
-          "system" (E \ ((flush out, flush err,
+          "system" (E \ ((aw-flushall E, aw-env E,
                           spawn ["/bin/sh" "-c" (s0 E)]) @ p
                          (nom? p ? 127 (wait p))))
-          "close"
-           (E \ (: ps (E 'ports) nm2 (s0 E) q (peep ps nm2 'none)
-                   (q == 'none ? -1 (close q, pin ps nm2 'none, 0))))
+          "close" (E \ (aw-held E (s0 E) '(">" "|" "<" "|<") @ k (k ? (aw-shut E k) -1)))
+          "fflush"
+           (E \ ((cnt ? (s0 E) "") @ f
+                   (? !#f (aw-flushall E, 0)
+                      (f = "/dev/stdout") (flush out, 0)
+                      (aw-held E f '(">" "|") @ k (k ? (flush <(E 'ports k), 0) -1)))))
+          "systime" (E \ clock 0 // 1000)
+          "mktime" (E \ (aw-mktime E (s0 E) (1 < cnt && aw-bool (a1 E))))
+          "strftime"
+           (E \ (: f (cnt ? (s0 E) "%a %b %e %H:%M:%S %Z %Y")
+                   ms (1 < cnt ? (aw-trunc (x1 E) * 1000) (clock 0))
+                   zf (2 < cnt && aw-bool (a2 E) ? (_ \ [0 "GMT"]) (aw-zone E))
+                   (udatez f ms (zf (ms // 1000)))))
           (aw-err ("no such builtin " + nm))))
    ; split's third argument: a literal /re/ is its own text, anything else a value
    (aw-anfs nd)
     (<nd @ 'ere (<>nd @ p (E \ p)) (aw-an nd @ f (E \ (aw-sv E (f E)))))
+   ; "YYYY MM DD HH MM SS [DST]" -> seconds, or -1: scanf's reading, a field past its range carried
+   ; over. an hour told twice falls by the offset the last answer had, as glibc's does; a DST of 0
+   ; or 1 reads the clock by that year's offset of the kind
+   (aw-mktime E s utc?)
+    (: n #s
+       (sp k) (k < n && (s k = 32 || 8 < s k < 14) ? (sp (k + 1)) k)
+       (run k) (k < n && aw-dig? (s k) ? (run (k + 1)) k)
+       (go k acc) (: a (sp k) b (a < n && (s a = 45 || s a = 43) ? (a + 1) a) c (run b)
+                     (c = b || 6 < #acc ? (rev acc) (go c (aw-s2n (snip s a c) . acc))))
+       f (go 0 ())
+       (#f < 6 ? -1
+        (: m ((f 1 - 1) % 12 @ r (r < 0 ? (r + 12) r))
+           Y (f 0 + (f 1 - 1 - m) // 12)
+           l ((((epoch-days Y (m + 1) 1 + f 2 - 1) * 24 + f 3) * 60 + f 4) * 60 + f 5)
+           (utc? ? l
+            (: zf (aw-zone E)
+               dst (6 < #f ? (f 6) -1)
+               t (dst < 0 ? (ulocal zf (l * 1000) (peep E 'mko 0) // 1000)
+                  (: want (0 < dst)
+                     zs (map (q \ zf (86400 * epoch-days Y q 1)) '(1 7))
+                     hit (filter (z \ !!(z 2) = want) zs)
+                     (l - (two? hit ? <<hit (min <(zs 0) <(zs 1) + (want ? 3600 0))))))
+               (pin E 'mko (1000 * (l - t)), t))))))
    ; atan2 off the arc tangent love carries, quadrant by quadrant
    (aw-atan2 y x)
     (: (at t) (: s (abs t)
@@ -1326,19 +1380,69 @@
            (back ps vs)),
         r))
 
+   ; -- redirections ----------------------------------------------------------
+   ; a door is [port pid reader], kept in 'ports under its kind and name: > a file written,
+   ; | a command's input, < a file read, |< a command's output
+   ; the zone, found again when ENVIRON's TZ has been written
+   (aw-zone E)
+    (: tz (aw-envof E (peep (aw-g E) "ENVIRON" {}) "TZ")
+       (E 'zone @ (([t] . z) && t = tz) z
+        (: _ (aw-env E) z (tz-zone 0) (pin E 'zone ([tz] . z), z))))
+   ; an ENVIRON slot's text, () for none: a deleted one, or one only looked at
+   (aw-envof E a k) (peep a k 'nope @ v (v == 'nope || v = () ? () (aw-sv E v)))
+   ; the environment a command is handed is ENVIRON's, laid before each is run. a name that is
+   ; empty or holds a = is none
+   (aw-env E)
+    (: a (peep (aw-g E) "ENVIRON" {}) seen {}
+       _ (each (environ 0)
+            (w \ w @ (k + "=" + v) (aw-envof E a k @ x (pin seen k 1, x = v ? 0 (setenv k x))) 0))
+       (each (keys a) (k \ (aw-envof E a k @ x (x = () || seen k || !#k || 0 <= subidx k 61 0 ? 0 (setenv k x))))))
+   (aw-flushall E)
+    (flush out, flush err, each (E 'order) (k \ (E 'ports k @ d (d 2 ? 0 (flush <d)))))
+   (aw-sh E nm i o cl) (aw-env E, spawnio ["/bin/sh" "-c" nm] i o -1 cl -1 0)
+   ; -> a door, or () where there is nothing to read
+   (aw-open E how nm)
+    (how @ "<" (nm @ ("-" || "/dev/stdin") [in () (urd in)]
+                (!(udirp nm) && (open nm "r" @ q (hot? q ? [q () (urd q)]))))
+           ("|" || "|<")
+            (: _ (aw-flushall E) pp (pipe 0)
+               _ (nom? pp && aw-err ("cannot open a pipe to " + nm))
+               rd? (how = "|<")
+               p (rd? ? (aw-sh E nm -1 >pp [<pp]) (aw-sh E nm <pp -1 [>pp]))
+               _ (close (rd? ? >pp <pp))
+               _ (nom? p && aw-err ("cannot run " + nm))
+               q (fdopen (rd? ? <pp >pp))
+               [q p (rd? && urd q)])
+           (nm @ "/dev/stdout" [out () ()] "/dev/stderr" [err () ()]
+            (open nm (how = ">>" ? "a" "w") @ q
+               (hot? q || aw-err ("cannot open " + nm + " for writing"), [q () ()]))))
+   (aw-door E how nm)
+    (: ps (E 'ports) k ((how = ">>" ? ">" how) + nm) d (ps k)
+       (two? d ? d
+        (aw-open E how nm @ d2
+           (two? d2 && (pin ps k d2, pin E 'order (k . E 'order)), d2))))
+   ; the key nm is open under, the kinds tried in turn, or ()
+   (aw-held E nm hows)
+    (hows @ (h . u) (two? (E 'ports (h + nm)) ? (h + nm) (aw-held E nm u)) ())
+   ; a door closed: a command's status, 0 for a file
+   (aw-shut E k)
+    (: d (E 'ports k) q <d
+       (q == in || q == out || q == err ? (flush out) (close q),
+        pin (E 'ports) k (),
+        pin E 'order (filter (j \ j != k) (E 'order)),
+        charm? (d 1) ? (wait (d 1)) 0))
+   ; getline: 1 a line read, 0 the end, -1 nothing there to open. the main input alone counts
+   (aw-angetl how lv src)
+    (: put (two? lv && <>(aw-anl lv)) f (two? src && aw-an src)
+       (lay E l) (two? l ? (put ? (put E (aw-mk <l)) (aw-setrec E <l), 1) 0)
+       (how ? (E \ (aw-door E how (aw-sv E (f E)) @ d (two? d ? (lay E (urd-line (d 2))) -1)))
+          (E \ (aw-next E @ l (two? l && aw-count E, lay E l)))))
+
    ; -- statements ------------------------------------------------------------
    (aw-anport rd)
     (aw-nil? rd ? (E \ out)
-       (: m (<rd = ">>" ? "a" "w") f (aw-an <>rd)
-          (E \ (aw-port E (aw-sv E (f E)) m))))
-   (aw-port E nm m)
-    (: ps (E 'ports)
-       p (peep ps nm 'none)
-       (p !== 'none ? p
-        (open nm m @ q
-           (hot? q || aw-err ("cannot open " + nm + " for writing"),
-            pin ps nm q,
-            q))))
+       (: how <rd f (aw-an <>rd)
+          (E \ <(aw-door E how (aw-sv E (f E))))))
    (aw-do-print E vs p)
     (: ofs (aw-sv E (peep (aw-g E) "OFS" " "))
        ors (aw-sv E (peep (aw-g E) "ORS" "\n"))
@@ -1453,9 +1557,9 @@
           (aw-bool (<>it E) ?
              (aw-bool (<>>it E) || pin rs i 1, b E)
              0)))
+   (aw-count E) (pins (aw-g E) "NR" (aw-nrn E "NR" + 1) "FNR" (aw-nrn E "FNR" + 1))
    (aw-record E items line)
-    (:- (pins (aw-g E) "NR" (aw-nrn E "NR" + 1)
-                        "FNR" (aw-nrn E "FNR" + 1),
+    (:- (aw-count E,
          aw-setrec E line,
          go items 0)
      (go l i)
@@ -1488,25 +1592,38 @@
        (go 0))
    (aw-cmdas E a)
     (a @ (k + "=" + v) (aw-put E k (aw-mk (aw-unesc v))))
-   ; the operands ride the u-floor's line reader, a record at a time
-   (aw-input E items as feed)
-    (:- (go as 0)
-     (one f)
-      (: q (f = "-" ? in
-            (open f "r" @ p (hot? p ? p (aw-err ("cannot open " + f)))))
-         _ (pin (aw-g E) "FILENAME" (f = "-" ? "" f), pin (aw-g E) "FNR" 0)
-         rd (urd q)
-         (go _) (urd-line rd @ l
-                   (two? l ? (feed E items <l @ r (r == 0 ? (go 0) r)) 0))
-         r (go 0)
-         (f = "-" || close q, r))
-     (go l any)
-      (? (atom? l) (any ? 0 (one "-"))
-         (aw-cmdas? <l) (aw-cmdas E <l, go >l any)
-         (one <l @ r (r == 0 ? (go >l 1) r))))
+   ; the operands ride the u-floor's line reader, a record at a time, the rules and getline
+   ; drawing on the one place. ARGV is read as it stands when its turn comes, an empty or a
+   ; deleted slot passed by; with no file among them the input is stdin
+   (aw-onto E f)
+    (: q (f = "-" ? in
+          (open f "r" @ p (hot? p ? p (aw-err ("cannot open " + f)))))
+       (pins (aw-g E) "FILENAME" f "FNR" 0,
+        pins E 'any 1 'cur [q (urd q)]))
+   (aw-next E)                                   ; -> [line term?], or () past the last
+    (E 'cur @ c
+       (two? c ?
+          (urd-line <>c @ l
+             (two? l ? l (<c == in || close <c, pin E 'cur (), aw-next E)))
+          (: i (peep E 'argi 0 + 1)
+             (? (i < aw-nrn E "ARGC")
+                 (pin E 'argi i,
+                  peep (aw-arr E "ARGV") (show i) 'nope @ v
+                     (: a (v == 'nope ? "" (aw-sv E v))
+                        (0 < #a && (aw-cmdas? a ? aw-cmdas aw-onto) E a)),
+                  aw-next E)
+                (E 'any) ()
+                (aw-onto E "-", aw-next E)))))
+   (aw-input E items feed)
+    (:- (go 0)
+     (go _) (aw-next E @ l
+               (two? l ? (feed E items <l @ r (r == 0 ? (go 0) r)) 0)))
    (aw-phase E items which)
     (:- (go items)
      (go l) (l @ (a . u) ((<a == which ? (<>a E) 0) @ r (r == 0 ? (go u) r)) 0))
+   (aw-argv g files)
+    (: a {} (go l i) (two? l ? (pin a (show i) (aw-mk <l), go >l (i + 1)) i)
+       (pins g "ARGV" a "ARGC" (go ("awk" . files) 0)))
    (aw-needs? items)
     (: (go (a . u)) (<a != 'begin || go u) (go items))   ; a pattern head keeps the plain :
 
@@ -1550,6 +1667,7 @@
         feed (<>anp ? aw-feedt aw-feed)
         _ (aw-nil? fs || pin (aw-g E) "FS" (aw-unesc fs))
         _ (map (aw-cmdas E) vs)
+        _ (aw-argv (aw-g E) files)
         ; exit outside end still runs the end rules (POSIX); an exit inside them ends it
         (ending b)
          (peep E 'ph 'end == 'end
@@ -1564,7 +1682,7 @@
          (trap
           (_ \ (aw-phase E items 'begin @ r1
                  (aw-exi? r1 ? (ending <>r1)
-                  ((aw-needs? items ? (pin E 'ph 'main, aw-input E items files feed) 0) @ r2
+                  ((aw-needs? items ? (pin E 'ph 'main, aw-input E items feed) 0) @ r2
                      (aw-exi? r2 ? (ending <>r2)
                       (pin E 'ph 'end,
                        (aw-phase E items 'end @ r3
@@ -1573,9 +1691,7 @@
           (a \ b \ a @ 'awk-err (blow b)
                         'awk-exit (ending b)
                         (scare a b)))
-        ((:- (shut (keys (E 'ports)))
-          (shut l) (two? l && (peep (E 'ports) <l 'none @ p
-                                 (p == 'none || close p, shut >l)))),
+        (each (E 'order) (aw-shut E),
          flush out,
          code))
      2))

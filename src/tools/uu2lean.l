@@ -1,58 +1,16 @@
-; uu2lean: love's uu proof corpus exported to lean 4, the twin of uu2coq.l. loads and
-; certifies the uu files, reads them as data, and translates every (defn/defq/defvc nm T t) in
-; the MLTT fragment; lean re-checks the same terms.
+; uu2lean: love's uu proof corpus exported to lean 4, the twin of uu2coq.l. reads the files
+; uuexport.l certified as data, and translates every (defn/defq/defvc nm T t) in the MLTT
+; fragment; lean re-checks the same terms.
 ;
 ; a def exports iff in the fragment and every global it mentions exports -- a dependency
 ; closure, so the univalence tower (bottoming at an `axm`) drops on its own. `paths` is the
 ; Type-valued identity (Lean's `Eq` is Prop), so a path can be a Sigma carrier.
 ;
-; Run: out/love src/tools/uu2lean.l DIR > DIR/order, then test/gate/uulean.sh LEAN DIR: a line
-; of the order a step, its modules side by side (test_uulean)
+; loaded by uuexport.l, which gives it uuforms and DIR; it writes DIR's modules and DIR/order:
+; a line of the order a step, its modules side by side (test/gate/uulean.sh, test_uulean)
 
 (borrow 'posix)
-; stdout names the modules, so the files' `test` laws run as assert: silent, a false one stops
-(:: 'test (. 'assert))
-(: ; the texts vc.l lays: the build's out/uu, or $UUVC
-   uvd (getenv "UUVC" @ d ((string? d && 0 < #d ? d "out/uu") + "/"))
-   _ (load (open "test/uu.l" "r"))
-   _ (load (open "test/uuhom.l" "r"))
-   _ (load (open "test/uuhomgen.l" "r"))
-   _ (load (open "test/uuhomlaw.l" "r"))
-   _ (load (open "test/uuinf.l" "r"))
-   _ (load (open (uvd + "uuinfvc.l") "r"))
-   _ (load (open "test/uuzb.l" "r"))
-   _ (load (open (uvd + "uuzbvc.l") "r"))
-   _ (load (open "test/uumag.l" "r"))
-   _ (load (open (uvd + "uumagvc.l") "r"))
-   _ (load (open "test/uuzx.l" "r"))
-   _ (load (open (uvd + "uuzxvc.l") "r"))
-   _ (load (open "test/uusplgen.l" "r"))
-   _ (load (open "test/uuspllaw.l" "r"))
-   _ (load (open "test/uulay.l" "r"))
-   _ (load (open "test/uuel.l" "r"))
-   _ (load (open "test/uugc.l" "r"))
-   _ (load (open "test/uuind.l" "r"))
-   _ (load (open "test/proof/uu/patch.l" "r"))
-   _ (load (open "test/uuwm.l" "r"))
-   _ (load (open "test/uuwmlaw.l" "r"))
-   _ (load (open "test/uukind.l" "r"))
-   _ (load (open "test/uumx.l" "r"))
-   _ (load (open "test/uumxlaw.l" "r"))
-   _ (load (open "test/uuval.l" "r"))
-   _ (load (open "test/uuvalband.l" "r"))
-   _ (load (open "test/uuvallaw.l" "r"))
-   _ (load (open "test/uuenc.l" "r"))
-   _ (load (open "test/uuencmem.l" "r"))
-   _ (load (open "test/uuencli.l" "r"))
-   _ (load (open "test/proof/uu/pull.l" "r"))
-   _ (load (open "test/proof/uu/lin.l" "r"))
-   _ (load (open "test/proof/uu/gcsize.l" "r"))
-   _ (load (open "test/proof/uu/ring.l" "r"))
-   _ (load (open "test/proof/uu/spec.l" "r"))
-   _ (load (open "test/proof/uu/zbin.l" "r"))
-   _ (load (open (uvd + "uuspecgen.l") "r"))
-   _ (load (open "test/uukindlaw.l" "r"))          ; load + certify uu's corpus (populates GLOB)
-   bs (intern "\\")
+(: bs (intern "\\")
    b8 "⟨"  b9 "⟩"
    sugar (cite 'uu 'sugar)
    vcs-of (cite 'uu 'vcs-of)
@@ -83,14 +41,7 @@
                         (? (two? F && <F = 'test) (kids >F acc)
                            (deq? F || elq? F || axq? F) (entry F . acc) acc)))
                       (rev acc))
-   ents (gather (catmap (f \ reads (open f "r"))
-     ["test/uu.l" "test/uuind.l" "test/uuhom.l" "test/uuhomgen.l" "test/uuhomlaw.l" "test/uuinf.l"
-      (uvd + "uuinfvc.l") "test/uuzb.l" (uvd + "uuzbvc.l") "test/uumag.l" (uvd + "uumagvc.l") "test/uuzx.l"
-      (uvd + "uuzxvc.l") "test/uusplgen.l" "test/uuspllaw.l" "test/uulay.l" "test/uugc.l" "test/proof/uu/patch.l"
-      "test/uuwm.l" "test/uuwmlaw.l" "test/uukind.l" "test/uukindlaw.l" "test/uumx.l" "test/uumxlaw.l"
-      "test/uuval.l" "test/uuvalband.l" "test/uuvallaw.l" "test/uuenc.l" "test/uuencmem.l" "test/uuencli.l"
-      "test/proof/uu/pull.l" "test/proof/uu/lin.l" "test/proof/uu/gcsize.l" "test/proof/uu/ring.l"
-      "test/proof/uu/spec.l" "test/proof/uu/zbin.l" (uvd + "uuspecgen.l")]) ())
+   ents (gather uuforms ())
 
    ; a def must be whole (a paren slip reads () as its term) and pinned (a partial defn is a
    ; truthy closure that pins nothing). `= ()`, not `!`: a term of 0 is a legal def
@@ -186,8 +137,10 @@
    (cand? e) ((<e = 'def || <e = 'ind) && !(peep bl (e 1) 0) && !(peep np (e 1) 0)
               && peep GLOB (e 1) 0 && tr? (e 2) && tr? (e 3))
    cands (foldl (\ a e (cand? e ? (e . a) a)) () ents)   ; reversed; restore order at emit
-   ; each candidate's mentioned-names list (its global dependencies)
-   (mlist e) (keys (ment-l (. (e 2) (. (e 3) ())) (tablet 0)))
+   ; an entry's mentioned names (its global dependencies), walked once and kept
+   mls {}
+   (mlist e) (peep mls (e 1) () @ ((f . l) && f == e) l
+                (: l (keys (ment-l (. (e 2) (. (e 3) ())) (tablet 0))) (pin mls (e 1) (e . l), l)))
 
    ; --- dependency closure: keep only defs all of whose mentions also survive ---
    (allin? l ex) (two? l ? (peep ex <l 0 && allin? >l ex) 1)
@@ -233,8 +186,8 @@
    ; --- write, in source order, as modules: Uu0 the prelude; Uu1.. the chain, the defs others
    ; use, cut by bytes, each importing the one before; Uv1.. the leaves cut by bytes, each
    ; importing only the chain's end, so they compile side by side; UuZ the axiom witnesses.
-   ; stdout names the modules in order, a line a step, the modules of one line independent
-   dir (>argv @ [d] d _ (puts "usage: love src/tools/uu2lean.l DIR\n", quit 2))
+   ; DIR/order names the modules in order, a line a step, the modules of one line independent
+   dir (>argv @ [d] d _ (puts "usage: love src/tools/uuexport.l DIR\n", quit 2))
    parts (getenv "UULEAN_CHAIN" @ s ((string? s && 0 < #s) ? (read s) 2))
    shards (getenv "UULEAN_SHARDS" @ s ((string? s && 0 < #s) ? (read s) 12))
    opts ["set_option linter.unusedVariables false"
@@ -312,6 +265,7 @@
       ""]))
                  ("/- " + (show #(keys keep)) + " exported / " + (show #ents) + " corpus entries swept;\n"
                   + "   re-certified by Lean 4 -- a second kernel beside Rocq's uugen.v -/\n")])
-   _ (each (["Uu0"] + map (k \ "Uu" + show (k + 1)) ^parts) (m \ puts (m + "\n")))
-   _ (puts (foldl (a \ m \ a + " " + m) <vs >vs + "\nUuZ\n"))
-   (quit 0))
+   _ (open (dir + "/order") "w" @ q
+        (each (["Uu0"] + map (k \ "Uu" + show (k + 1)) ^parts) (m \ say q (m + "\n")),
+         say q (foldl (a \ m \ a + " " + m) <vs >vs + "\nUuZ\n"), close q))
+   0)

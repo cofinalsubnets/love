@@ -159,6 +159,10 @@
    ;; (the flags kept)
    (i3-la m d label) (i3-laa m d label 0)
    (i3-laa m d label k) (o32 m + [(184 | i3rn d) (fix 4 'abs32 label k)])
+   ;; tpa: this thread's copy of a thread-local, local exec: the pointer at gs:0, then R_386_TLS_LE
+   (i3-tpa m d label)
+    (i3rn d @ dn (o32 m + [101] + a32 m + [139 (modrm 0 dn 5) 0 0 0 0]
+                  + o32 m + a32 m + [141 (modrm 2 dn dn) (fix 4 ['elf 17] label 0)]))
    (i3-lar m d label)
     (i3rn d @ dn
        (: tail (o32 m + [(88 | dn)] + a32 m + o32 m + [141 (modrm 2 dn dn)])
@@ -275,7 +279,7 @@
            ('call . i3-call m) ('jmp . i3-jmp m) ('br . i3-br m)
            ('jmp8 . (l \ [235 (fix 1 'rel8 l 0)])) ('br8 . (\ c l [(jcc-op c - 16) (fix 1 'rel8 l 0)]))
            ('jmpr . i3-jmpr m) ('jmpm . i3-jmpm m) ('jmpt . i3-jmpt m) ('callr . i3-callr m) ('callm . i3-callm m)
-           ('la . i3-la m) ('laa . i3-laa m) ('lia . i3-la m) ('lar . i3-lar m) ('pushl . i3-pushl m)
+           ('la . i3-la m) ('tpa . i3-tpa m) ('laa . i3-laa m) ('lia . i3-la m) ('lar . i3-lar m) ('pushl . i3-pushl m)
            ('set . i3-set m) ('set1 . i3-set1 m) ('cmov . i3-cmov m) ('mulo . i3-mulo m)
            ('mulh . i3-mulh m 5) ('umulh . i3-mulh m 4)
            ('div . i3-div m 0 1) ('udiv . i3-div m 0 0)

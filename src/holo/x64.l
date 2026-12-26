@@ -1078,6 +1078,8 @@
    ;; rip-relative lea
    (emit-la d label) (emit-laa d label 0)
    (emit-laa d label k) (rn d @ dn (x6at 'lea 8 (x6k2 8 (x6rq dn 8) 19) [['rg dn 8] (x6rip label k)]))
+   ;; tpa: this thread's copy of a thread-local, local exec: the pointer at fs:0, then R_X86_64_TPOFF32
+   (emit-tpa d label) (rn d @ dn (emit-tp d + x6at 'lea 8 (x6k2 8 (x6rq dn 8) 19) [['rg dn 8] ['mem dn -1 1 0 ['tpoff label]]]))
    ;; lia: the linked address by movabs, not where the pc runs -- for a kernel linked high that
    ;; runs low until paging is on
    (emit-lia d label) (x6 'mov 8 [(x6g d 8) (x6i (fix 8 'abs64 label 0))])
@@ -1274,7 +1276,7 @@
          ('rem . (\ d a b t (emit-div 1 1 d a b)))         ; t unused: rdx does its work
          ('urem . (\ d a b t (emit-div 1 0 d a b)))
          ('call . emit-call)
-         ('la . emit-la) ('laa . emit-laa) ('lar . emit-la)                ; rip-relative serves both
+         ('la . emit-la) ('laa . emit-laa) ('tpa . emit-tpa) ('lar . emit-la)                ; rip-relative serves both
          ('lia . emit-lia) ('ldseg . emit-ldseg) ('stseg . emit-stseg) ('pushl . emit-pushl) ('segst . emit-segst) ('segld . emit-segld)
          ('cmppd . emit-cmppd) ('movmskpd . emit-movmskpd)
          ('cvtsi2sd . emit-cvtsi2sd) ('cvttsd2si . emit-cvttsd2si)

@@ -151,10 +151,9 @@ case $tgt in
       283-splitsexpr 298-malloc-wrap 300-aligned-alloc 301-free-checks 302-realloc-grow 303-arena-churn
       304-size-classes 315-alloca-stack 345-jmpsave 348-libcmore 353-intuint 354-idioms 355-cplxarg
       356-vafnval 390-qualon"
-    # clang refuses these here; it folds a long shifted past 31 as gcc does not (152, 378), and a
-    # _Thread_local of its own wants a tp the board never sets (142)
+    # clang refuses these here; it folds a long shifted past 31 as gcc does not (152, 378)
     nogcc="72-quals 95-libcfill 140-fsuffix 176-cleanup 268-overflow-p 269-builtin-alloca 308-negnan
-      311-coldsplit 315-rgnnest 375-splitcall 380-initcover 383-vfpimm 385-packedinit 142-syntax
+      311-coldsplit 315-rgnnest 375-splitcall 380-initcover 383-vfpimm 385-packedinit
       152-rotate 378-extbounds"
     rvf="--target=riscv32-unknown-elf -march=rv32imac -mabi=ilp32 -mno-relax"
     # main(argc, argv) gets a hosted run's 1 and its name, so an argc a program reads is no register's leftover
@@ -198,7 +197,7 @@ case $tgt in
       304-size-classes 315-alloca-stack 345-jmpsave 348-libcmore 353-intuint 354-idioms 355-cplxarg
       356-vafnval 390-qualon"
     nogcc="72-quals 95-libcfill 140-fsuffix 176-cleanup 268-overflow-p 269-builtin-alloca 308-negnan
-      311-coldsplit 315-rgnnest 375-splitcall 380-initcover 383-vfpimm 385-packedinit 142-syntax
+      311-coldsplit 315-rgnnest 375-splitcall 380-initcover 383-vfpimm 385-packedinit
       152-rotate 378-extbounds"
     mpf="--target=mips-unknown-elf -march=mips32r2 -msoft-float -mno-abicalls -fno-pic -G0"   # no gp: no small data
     { echo 'int cc_main(int, char **);'
@@ -500,6 +499,17 @@ if [ $tgt = a64 ]; then
       || { cat "$d/tls.log" >&2; fail "tls: mooncc could not link clang -O$o's thread-locals"; }
     a64_job tls$o.t "timeout 60 \$RUN ./tls$o.t"
   done
+  # ..mooncc's own, and its reads of clang's
+  for o in 0 2; do
+    clang --target=aarch64-linux-gnu -O$o -fno-pie -c -o "$d/tlsf$o.o" test/cc/tls/far.c 2> "$d/tls.log" \
+      || { cat "$d/tls.log" >&2; fail "tls: clang -O$o could not build far.c"; }
+    moonrun -t a64 -O$o -o "$r/tlso$o.t" test/cc/tls/own.c test/cc/tls/far.c > "$d/tls.log" 2>&1 \
+      || { cat "$d/tls.log" >&2; fail "tls: mooncc -t a64 -O$o could not build own.c"; }
+    moonrun -t a64 -O$o -g -no-pie -o "$r/tlsx$o.t" test/cc/tls/own.c "$d/tlsf$o.o" > "$d/tls.log" 2>&1 \
+      || { cat "$d/tls.log" >&2; fail "tls: mooncc -t a64 -O$o could not link clang's far.c"; }
+    a64_job tlso$o.t "timeout 60 \$RUN ./tlso$o.t"
+    a64_job tlsx$o.t "timeout 60 \$RUN ./tlsx$o.t"
+  done
   moonrun -t a64 -o "$r/tlsb.t" test/cc/tls/bare.c "$d/tlsp2.o" "$d/tlsd.o" > "$d/tls.log" 2>&1 \
     || { cat "$d/tls.log" >&2; fail "tls: mooncc could not link bare.c"; }
   a64_job tlsb.t "timeout 60 \$RUN ./tlsb.t"
@@ -620,11 +630,83 @@ if [ $tgt = a64 ]; then
     [ "$(cat "$r/res/fnptr.$os.rc")" -eq 42 ] || fail "fnptr: mooncc and clang disagree on a64 ($os, check $(cat "$r/res/fnptr.$os.rc"))"
   done
   echo "fnptr: ours call clang's through every function type"
-  for t in tls0 tls2 tlsb ldst64; do
+  for t in tls0 tls2 tlso0 tlso2 tlsx0 tlsx2 tlsb ldst64; do
     [ "$(cat "$r/res/$t.t.rc")" -eq 0 ] || { cat "$r/res/$t.t.out" >&2; fail "tls: $t answers $(cat "$r/res/$t.t.rc") $where"; }
   done
   readelf -lW "$r/tls2.t" | grep -q ' TLS ' || fail "tls: the a64 link laid no PT_TLS"
   echo "tls: clang's thread-locals read right $where, -O0 and -O2, two threads, no libc, every width"
+fi
+# thread-locals on the hosted 32-bit targets and rv64: mooncc's own over four threads, plain, -g and
+# (where it is taken) -fpic, and each compiler reading the other's
+case $tgt in i386|rv64|rv32|t32a|mips)
+  trun= tpc= tcc="clang -O2 -w -fno-pie -ftls-model=local-exec -ffreestanding -c"
+  case $tgt in
+    i386) tpc=-fpic; tcc="gcc -m32 -O2 -w -fno-pie -ftls-model=local-exec -c" ;;
+    rv64) trun=qemu-riscv64; tcc="$tcc --target=riscv64-linux-gnu -mno-relax" ;;
+    rv32) trun=qemu-riscv32; tcc="$tcc --target=riscv32-linux-gnu -march=rv32imac -mabi=ilp32 -mno-relax" ;;
+    t32a) trun=qemu-arm tpc=-fpic; tcc="$tcc --target=arm-linux-gnueabihf -mthumb -march=armv7-a -mfpu=vfpv3-d16 -mtp=cp15" ;;
+    mips) trun="qemu-mips -cpu 24Kc"; tcc="$tcc --target=mips-linux-gnu -march=mips32r2 -msoft-float -mno-abicalls -fno-pic" ;;
+  esac
+  tlsrun() {        # NAME SRC..: linked for linux, and run
+    tn=$1; shift
+    moonrun -t $tgt -os linux -o "$d/tls.$tn" "$@" > "$d/tls.log" 2>&1 || { cat "$d/tls.log" >&2; fail "tls: $tn did not build"; }
+    timeout 120 $trun "$d/tls.$tn" || fail "tls: $tn read its thread-locals wrong (exit $?)"; }
+  for o in "-O0" "-O2" "-O2 -g" $tpc; do tlsrun "own$(echo "$o" | tr -d ' ')" $o test/cc/tls/own.c test/cc/tls/far.c; done
+  if have ${tcc%% *}; then
+    $tcc -o "$d/tls.far.o" test/cc/tls/far.c 2> "$d/tls.log" || { cat "$d/tls.log" >&2; fail "tls: ${tcc%% *} could not build far.c"; }
+    $tcc -o "$d/tls.rd.o" test/cc/tls/reads.c 2> "$d/tls.log" || { cat "$d/tls.log" >&2; fail "tls: ${tcc%% *} could not build reads.c"; }
+    for o in -O0 -O2; do
+      tlsrun theirs$o $o test/cc/tls/own.c "$d/tls.far.o"
+      tlsrun ours$o $o test/cc/tls/laid.c "$d/tls.rd.o"
+    done
+    # -fpic's reach through the loader, by either compiler, made direct in a static program
+    case $tgt in rv64|t32a)
+      ${tcc%%-fno-pie*} ${tcc##*local-exec} -fPIC -o "$d/tls.so.o" test/cc/tls/so.c 2> "$d/tls.log" || { cat "$d/tls.log" >&2; fail "tls: ${tcc%% *} -fPIC could not build so.c"; }
+      tlsrun gd1 -O0 -fPIC test/cc/tls/so.c test/cc/tls/somain.c > "$d/tls.gd1.out"
+      tlsrun gd2 -O2 -fPIC test/cc/tls/so.c test/cc/tls/somain.c > "$d/tls.gd2.out"
+      tlsrun gd3 -O2 "$d/tls.so.o" test/cc/tls/somain.c > "$d/tls.gd3.out"
+      printf '%s\n' "12 18 5273 8 5 28.75 7 18 18 1 1 18 1 15 18 3 200 5 6.5" "16 26 9273 12 5 32.75 7 26 26 1 1 26 1 23 26 3 200 9 6.5" \
+        "9 12 2473 3 8 35.75 7 12 12 1 1 12 1 9 12 3 200 0 6.5" > "$d/tls.want"
+      for k in 1 2 3; do cmp -s "$d/tls.gd$k.out" "$d/tls.want" || fail "tls: a library's thread-locals in a static program answer wrong (gd$k)"; done ;;
+    esac
+    echo "tls: four threads over their own thread-locals, and ${tcc%% *}'s and mooncc's read alike"
+  else
+    gate_partly "  (tls: no ${tcc%% *} to read mooncc's thread-locals)"
+  fi ;;
+esac
+# another compiler's -fPIC object: a got load of what the program defines is relaxed to its address
+case $tgt in rv64|rv32)
+  if have clang; then
+    case $tgt in rv64) gtc="--target=riscv64-linux-gnu -march=rv64gc" gpie="-pie" ;; *) gtc="--target=riscv32-linux-gnu -march=rv32imac -mabi=ilp32" gpie= ;; esac
+    for o in -O0 -O2; do for rx in -mrelax -mno-relax; do
+      clang $gtc $o $rx -w -ffreestanding -fPIC -c -o "$d/addr.o" test/cc/got/addr.c 2> "$d/addr.log" || { cat "$d/addr.log" >&2; fail "got: clang $o could not build addr.c"; }
+      for pie in "" $gpie; do
+        moonrun -t $tgt -os linux $pie -o "$d/addr" test/cc/got/addrmain.c "$d/addr.o" > "$d/addr.log" 2>&1 || { cat "$d/addr.log" >&2; fail "got: clang $o $rx's -fPIC object did not link $pie"; }
+        qemu-riscv${tgt#rv} "$d/addr"; a=$?
+        [ $a -eq 42 ] || fail "got: clang $o $rx's -fPIC object reaches the wrong place, linked $pie (got $a want 42)"
+      done
+    done; done
+    # a weak symbol nothing defines is null under a load base too: clang's object and ours
+    for o in -O0 -O2; do
+      clang $gtc $o -w -ffreestanding -fPIC -c -o "$d/weak.o" test/cc/got/weak.c || fail "weak: clang $o could not build weak.c"
+      for pie in "" $gpie; do for w in "$d/weak.o" test/cc/got/weak.c; do
+        moonrun -t $tgt -os linux $o $pie -o "$d/weak" test/cc/got/weakmain.c "$w" > "$d/weak.log" 2>&1 || { cat "$d/weak.log" >&2; fail "weak: $w at $o did not link $pie"; }
+        qemu-riscv${tgt#rv} "$d/weak"; a=$?
+        [ $a -eq 42 ] || fail "weak: $w at $o, linked $pie (got $a want 42)"
+      done; done
+    done
+    echo "got: clang's -fPIC object reads every global where the link lays it"
+  else
+    gate_partly "  (got: no clang to lay an -fPIC object)"
+  fi ;;
+esac
+if [ $tgt = t32a ]; then
+  # a weak function called and nowhere defined still names itself in the object
+  for o in -O0 -O2; do
+    moonrun -t t32a -os linux $o -o "$d/weak" test/cc/got/weakmain.c test/cc/got/weak.c > "$d/weak.log" 2>&1 || { cat "$d/weak.log" >&2; fail "weak: arm at $o did not link"; }
+    qemu-arm "$d/weak"; a=$?
+    [ $a -eq 42 ] || fail "weak: arm at $o (got $a want 42)"
+  done
 fi
 if [ $tgt = i386 ]; then
   # abi386/host.c by mooncc linked with gcc's peer.c, each calling the other, -mregparm 0..3
@@ -998,6 +1080,13 @@ EOF
     || { cat "$d/so.log" >&2; fail "shared: mooncc -t t32 -os linux -shared"; }
   so=$(arm-none-eabi-readelf -hdr "$d/libso.so")
   for w in "ELF32" "DYN (" "(REL)" "R_ARM_GLOB_DAT" "R_ARM_RELATIVE"; do
+    case $so in *"$w"*) ;; *) fail "shared: no $w in the object" ;; esac
+  done
+  # ..and thread-locals: a module and an offset asked for each import, a module for each own
+  moonrun -t t32 -os linux -fpic -shared -o "$d/libtls.so" test/cc/tls/so.c > "$d/so.log" 2>&1 \
+    || { cat "$d/so.log" >&2; fail "shared: mooncc's thread-locals on t32 linux"; }
+  so=$(arm-none-eabi-readelf -lrW "$d/libtls.so")
+  for w in " TLS " "R_ARM_TLS_DTPMOD32" "R_ARM_TLS_DTPOFF32     00000000   theirs" "__tls_get_addr"; do
     case $so in *"$w"*) ;; *) fail "shared: no $w in the object" ;; esac
   done
   # -fpic reaches a name it does not lay through the got: the link makes that load a nop
