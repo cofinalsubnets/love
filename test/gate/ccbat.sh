@@ -700,6 +700,14 @@ case $tgt in rv64|rv32)
     gate_partly "  (got: no clang to lay an -fPIC object)"
   fi ;;
 esac
+if [ $tgt = t32a ]; then
+  # a weak function called and nowhere defined still names itself in the object
+  for o in -O0 -O2; do
+    moonrun -t t32a -os linux $o -o "$d/weak" test/cc/got/weakmain.c test/cc/got/weak.c > "$d/weak.log" 2>&1 || { cat "$d/weak.log" >&2; fail "weak: arm at $o did not link"; }
+    qemu-arm "$d/weak"; a=$?
+    [ $a -eq 42 ] || fail "weak: arm at $o (got $a want 42)"
+  done
+fi
 if [ $tgt = i386 ]; then
   # abi386/host.c by mooncc linked with gcc's peer.c, each calling the other, -mregparm 0..3
   for rp in 0 1 2 3; do

@@ -441,7 +441,7 @@
        nsym (1 + nsec + nfile + nloc + nfun + nglob + nabs + #exts)
        ; -- the relocations, by the fixup's kind. a branch binds a symbol, never section +
        ; offset: the thumb bit rides the symbol's value and REL has no addend column. --
-       (fnsym lbl) (? (o-has? wkset lbl) (peep fnidx lbl 0)
+       (fnsym lbl) (? (o-has? wkset lbl) (peep fnidx lbl (peep globidx lbl (peep extidx lbl 0)))
                       (o-has? locidx lbl) (peep locidx lbl 0)
                       (o-has? fnidx lbl) (peep fnidx lbl 0)
                       (o-has? globidx lbl) (peep globidx lbl 0)

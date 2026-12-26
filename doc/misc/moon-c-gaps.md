@@ -47,6 +47,9 @@ What stands between here and freestanding C11:
 | another compiler's initial-exec thread-local on arm, linked static | `link-reloc 107` (R_ARM_TLS_IE32): its got word has no place there |
 | gcc's `-fPIC` a64 objects that take a global's address | `link-reloc 311` (R_AARCH64_ADR_GOT_PAGE): our link lays no got for it |
 | a weak symbol's address in an a64 `-pie` program | mooncc keeps it as a word in `.text`, which the startup cannot write: where something defines the symbol the program faults before `main` |
+| a weak symbol only the loader could find, on a64 | null in a `-dynamic-linker` program and a `-shared` object, where x64, rv64 and arm ask the loader. Silent, and for the same word in `.text` |
+| arm C in a `-shared` link without `-fpic` | its addresses are words in `.text` the loader would have to write, which a loader may refuse. Silent: compile it with `-fpic` |
+| `visibility("hidden")` in the object | read as a hint: the symbol is laid with default visibility, so a `-shared` object exports it. Silent. An asm's `.hidden` is carried |
 | a weak attribute in a declaration of several names | `extern int a(int) __attribute__((weak)), b(int);` leaves both strong, and `extern int a[] __attribute__((weak)), b[];` makes both weak. Silent: one name to a declaration |
 | `-S` for mips | `mooncc -t mips -S x.c` writes an empty file and exits 0 |
 | `-S` read back past x64 and a64 | `int g; int f(void) { return g; }` through `-S` and `-c` on i386, rv64, rv32 or hosted t32: `no (gas-directive ".reloc") in file-scope asm`; the relocations print as numbers there |
