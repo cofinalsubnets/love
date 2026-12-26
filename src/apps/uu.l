@@ -919,9 +919,9 @@
       v (pin ELH 2 was, el-vof (el-env en d) ['lam z t])
     (el-esc d0 d d v ? 0 (el-solve g v)))
    (el-env en d) (: (go j) (j < d ? ([(el-fresh j) ['nv j]] . go (j + 1)) en) (go 0))
-   ; a level the match went under may not leave it
+   ; a level the match went under may not leave it. a name brings one only by its operands
    (el-esc d0 d e v0)
-   (: v (ung v0)
+   (: v (gl? v0 && !(any (el-esc d0 d e) (gargs v0)) ? 0 (ung v0))
     (v @ ['nv j] (charm? j && d0 <= j && j < d)
          ('clo . f . _) (el-esc d0 d (e + 1) (f ['nv e]))
          (two? v && (el-esc d0 d e <v || el-esc d0 d e >v))))
@@ -1021,10 +1021,15 @@
         r (el-pat f T @ [p _] (two? p && !(el-meta? p) ? [[t f T <p (el-size 0 p)]] ()))
       (atom? t ? (pin EL-CAND t [g r]), r))))
    ; the larger unfolding first: a head reads before the heads it is made of
-   (el-size d v) (? (gl? v) (el-size d (ung v))
-                    (atom? v) 1
-                    (<v = 'clo) (el-size (d + 1) (<>v ['nv d]))
-                    (el-size d <v + el-size d >v))
+   ; a value's nodes, unfolded, counted no further than 20000: only an order is asked of it
+   (el-size d v)
+   (: (go d v n)
+      (? (n >= 20000) n
+         (gl? v) (go d (ung v) n)
+         (atom? v) (n + 1)
+         (<v = 'clo) (go (d + 1) (<>v ['nv d]) n)
+         (go d >v (go d <v n)))
+    (go d v 0))
    (el-ins c l) (l @ (x . u) (x 4 > c 4 ? (x . el-ins c u) (c . l)) [c])
    (el-heads t)
    (? (nom? t) (two? (peep GLOB t 0) ? [t] ())
@@ -1259,16 +1264,18 @@
    (el-same? ['nv k] ['nv j]) (k = j)
    ; a metavariable applied is not first order: it waits for its own argument
    (el-flex? v) (ung v @ ['na f _] (: g (el-res f) (el-meta? g || el-flex? g)) 0)
+   ; one value, or one name glued with the very operands, is itself: nothing in it to solve
    (el-uni d a b)
+   (? (gl? a && gl? b && <>a == <>b && el-same-all? (gargs a) (gargs b)) 1
    (: x (el-res a) y (el-res b)
-    (? (el-same? x y) 1
+    (? (x == y || el-same? x y) 1
        (el-meta? x) (el-solve x y)
        (el-meta? y) (el-solve y x)
        (el-flex? x || el-flex? y) (el-flex? x && el-pu d x y || el-flex? y && el-pu d y x)
        (two? x && two? y && <x == <y)
         (<x = 'clo ? (el-uni (d + 1) (<>x ['nv d]) (<>y ['nv d]))
           (: (go u w) (two? u && two? w ? (el-uni d <u <w, go >u >w) 0) (go >x >y)))
-       0))
+       0)))
    ; ?m x1 .. xn, the xs distinct levels: ?m is y with the xs abstracted, if y names no level
    ; past ?m's own and not ?m itself
    (el-spn v) (el-res v @ ['na f a] (el-spn f @ [m as] [m (el-cat as [a])] ()) g (el-meta? g ? [g ()] ()))
@@ -1325,8 +1332,9 @@
        (<u = 'na) (el-res (u 1) @ ['lam _] (el-vmetas d (el-app (el-res (u 1)) (u 2)))
                     (el-cat (el-vmetas d (u 1)) (el-vmetas d (u 2))))
        (catmap (el-vmetas d) >u)))
+   ; an unknown left in a value: a name brings one only by its operands
    (el-vopen? d v)
-   (: u (el-res v)
+   (: u (gl? v && !(any (el-vopen? d) (gargs v)) ? 0 (el-res v))
     (? (atom? u) 0
        (<u = 'nv) (el-meta? u)
        (<u = 'clo) (el-vopen? (d + 1) (<>u ['nv d]))
@@ -1419,10 +1427,10 @@
       (: ns (two? hs ? hs [hs])
          (wrap u) (u @ (h . w) ['pi h (R (assq h cx 1)) (wrap w)] (R G))
        (: Gt (wrap ns) (el cx en d b (V Gt) . ns)))
-     ; read back unfolded, so ifb's abstraction finds an atom a folded definition would hide
+     ; the atoms are picked from an unfolded reading, where no definition hides one; the tree reads folded
      ('bdec . hs) (: was (peep ELH 2 0)
-                     r (trap (_ \ (pin ELH 2 1, el cx en d (el-bdec cx R G t hs) G)) 0 (a \ b \ (pin ELH 2 was, scare a b)))
-                   (pin ELH 2 was, r))
+                     r (trap (_ \ (pin ELH 2 1, el-bdec cx R G t hs)) 0 (a \ b \ (pin ELH 2 was, scare a b)))
+                   (pin ELH 2 was, el cx en d r G))
      ['noconf h] (el cx en d (el-noconf cx en d R G t h) G)
      ; read back unfolded: a normal form is one spelling, where a fold may hide what another shows
      (('lin || 'nlin) . hs) (: was (peep ELH 2 0)

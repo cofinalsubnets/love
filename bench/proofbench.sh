@@ -48,8 +48,11 @@ rm -rf "$W"; mkdir -p "$W"
 cd "$R"
 
 echo "exporting the corpus" >&2
-"$m" src/tools/uu2coq.l > "$W/all.v" || { echo "proofbench: uu2coq failed" >&2; exit 1; }
-"$m" src/tools/uu2lean.l > "$W/all.lean" || { echo "proofbench: uu2lean failed" >&2; exit 1; }
+mkdir "$W/mods"
+"$m" src/tools/uuexport.l "$W/mods" > "$W/all.v" || { echo "proofbench: uuexport failed" >&2; exit 1; }
+# lean's modules as one text: no imports, the universes said once
+for n in $(cat "$W/mods/order"); do cat "$W/mods/$n.lean"; done \
+  | awk '/^import /{next} /^universe /&&u++{next} {print}' > "$W/all.lean"
 "$m" bench/proofbench.l dump "$W" >&2 || { echo "proofbench: dump failed" >&2; exit 1; }
 
 # the compile is the elaborator's, not the kernel's: done once, untimed
