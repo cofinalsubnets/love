@@ -46,6 +46,21 @@ for sc in 's/p\aq/X/' 's/p[\a]q/Y/' 's/p\fq/X/' 's/p[\f]q/Y/' 's/p\rq/X/' 's/p[\
   bothrc "sed '$sc'" sed "$sc" "$ho/.sd4"
 done
 rm -f "$ho/.sd4"
+# a character by number, in the pattern, a bracket, an address and the replacement; a nul is a
+# character as any other there and in the text
+printf 'ab\0\0\0\na\0b\n\0\nA^b*\nab\n' > "$ho/.sd4"
+for sc in 's/\x00\+$/\x00/g' 's/\x00/N/g' 's/a\x00*/[&]/' 's/\x00*$//' 's/^\x00$/e/' 's/b/\x00/g' 's/b/<\x00&\x00>/' \
+          's/[\x00b]/N/g' 's/[^\x00]/N/g' 's/[\x00-\x01]/N/g' 's/\(\x00\)\1/<\1>/' 's/\x00\{2\}/T/' 's/b\|\x00/N/g' \
+          's/\o0/N/g' 's/\d000/N/g' 's/\c@/N/g' 's/a.b/D/' 's/[^a]/N/g' 's/[[:cntrl:]]/N/g' 's/\W/N/g' 's/\S/N/g' \
+          's/\w/N/g' 's/\s/N/g' 's/\x00/N/I' '/\x00/d' '/a\x00b/!d' '/^\x00$/,$d' 'y/\x00b/N\x00/' 's/$/\x00/;l' \
+          's/\x61/X/' 's/\x41/\x42/' 's/\x5e/X/' 's/\x2a/X/' 's/b/\x26/' 's/b/\x5c/' 's/[\x5ea]/X/g' 's/a/\x0/' 's/a/\xg/'; do
+  bothrc "sed '$sc' over nuls" sed "$sc" "$ho/.sd4"
+  ( export LC_ALL=C.UTF-8; bothrc "sed '$sc' over nuls, utf-8" sed "$sc" "$ho/.sd4" ) || exit 1
+done
+for sc in 's/\x00+$/\x00/' 's/(a|\x00)+/<&>/g' 's/\x00{2,}/T/' 's/\x00?b/N/'; do
+  bothrc "sed -E '$sc' over nuls" sed -E "$sc" "$ho/.sd4"
+done
+rm -f "$ho/.sd4"
 # and past ascii: a whole character, as GNU's in a utf-8 locale
 printf 'élan ÀÉ straße ǆ\n' > "$ho/.sdu"
 ( export LC_ALL=C.UTF-8

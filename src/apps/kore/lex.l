@@ -135,8 +135,7 @@
    ; -- regcomp's program, read back: (op x y bytes) by pc. the block is a header, np instructions
    ; (op x y, and a pointer's room), then the sets: a byte map, then neg; byte mode keeps no ranges.
    ; the layout is moonlibc's regex.c (prog, ins, rset), each padded to the word.
-   ; regcomp leaves nul out of every set, its text never holding one; a scanner's does, and a
-   ; negated set takes it, as flex's [^\n] does --
+   ; a nul is in a negated set alone, as in flex's [^\n] --
    (lex-i32 b o) (: v (b o + 256 * b (o + 1) + 65536 * b (o + 2) + 16777216 * b (o + 3))
                     (v < 2147483648 ? v (v - 4294967296)))
    (lex-prog e)

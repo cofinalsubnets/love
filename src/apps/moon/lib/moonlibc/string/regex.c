@@ -30,7 +30,7 @@ typedef struct { int np, nsets, nregs, bref, flags, u8, lead, any, bol, line; un
 #define RANGES(g) ((uint32_t const *) (SETS(g) + (g)->nsets))
 
 typedef struct {
-  char const *s; int ext, icase, nl, grep, err, ngroup, bref, u8; unsigned closed;
+  char const *s, *e; int ext, icase, nl, grep, err, ngroup, bref, u8; unsigned closed;
   node **all; int nall, call;
   rset **sets; int nsets, csets; } parser;
 
@@ -134,24 +134,24 @@ static node *bracket(parser *P) {
   n->set = s;
   int neg = 0, first = 1;
   if (*P->s == '^') { neg = 1; P->s++; }
-  if (!*P->s) { P->err = REG_BADPAT; return 0; }
+  if (P->s >= P->e) { P->err = REG_BADPAT; return 0; }
   for (;;) {
     int c = (unsigned char) *P->s, lo;
-    if (!c) { P->err = REG_EBRACK; return 0; }
+    if (P->s >= P->e) { P->err = REG_EBRACK; return 0; }
     if (c == ']' && !first) { P->s++; break; }
     first = 0;
     if (c == '[' && (P->s[1] == ':' || P->s[1] == '=' || P->s[1] == '.')) {
       int k = P->s[1];
       char const *b = P->s + 2, *e = b;
-      while (*e && !(e[0] == k && e[1] == ']')) e++;
-      if (!*e) { P->err = REG_EBRACK; return 0; }
+      while (e < P->e && !(e[0] == k && e[1] == ']')) e++;
+      if (e >= P->e) { P->err = REG_EBRACK; return 0; }
       size_t len = (size_t) (e - b);
       P->s = e + 2;
       if (k == ':') {
         int (*f)(int) = __ctclass(b, len);
         if (!f) { P->err = REG_ECTYPE; return 0; }
         int ul = P->icase && len == 5 && (!strncmp(b, "upper", 5) || !strncmp(b, "lower", 5));
-        for (int i = 1; i < (P->u8 ? 128 : 256); i++) if (f(i) || (ul && isalpha(i))) setc(P, s, i);
+        for (int i = 0; i < (P->u8 ? 128 : 256); i++) if (f(i) || (ul && isalpha(i))) setc(P, s, i);
         if (P->u8) s->cls |= 1u << __ctname(ul ? "alpha" : b, ul ? 5 : len);
         continue; }
       char const *t = P->s;
@@ -161,13 +161,13 @@ static node *bracket(parser *P) {
       if (!one) { P->err = REG_ECOLLATE; return 0; }
       if (k == '=') { add(P, s, (uint32_t) lo, (uint32_t) lo); continue; } }
     else lo = bch(P);
-    if (P->s[0] == '-' && P->s[1] && P->s[1] != ']') {
+    if (P->s[0] == '-' && P->s + 1 < P->e && P->s[1] != ']') {
       int hi;
       P->s++;
       if (P->s[0] == '[' && P->s[1] == '.') {
         char const *b = P->s + 2, *e = b;
-        while (*e && !(e[0] == '.' && e[1] == ']')) e++;
-        if (!*e) { P->err = REG_EBRACK; return 0; }
+        while (e < P->e && !(e[0] == '.' && e[1] == ']')) e++;
+        if (e >= P->e) { P->err = REG_EBRACK; return 0; }
         P->s = b; hi = bch(P);
         if (P->s != e) { P->err = REG_ECOLLATE; return 0; }
         P->s = e + 2; }
@@ -180,7 +180,6 @@ static node *bracket(parser *P) {
     for (int i = 0; i < (P->u8 ? 16 : 32); i++) s->b[i] = (unsigned char) ~s->b[i];
     if (P->nl) s->b['\n' >> 3] &= (unsigned char) ~(1 << ('\n' & 7));
     s->neg = 1; }
-  s->b[0] &= (unsigned char) ~1;                  /* nul is never in the text */
   return n; }
 
 /* a literal, P->s just past its first byte: in utf-8 mode the whole character, and under -i
@@ -226,7 +225,7 @@ static node *atom(parser *P, int depth, int *anchor) {
   *anchor = 0;
   if (c == '\\') {
     int d = (unsigned char) P->s[1];
-    if (!d) { P->err = REG_EESCAPE; return 0; }
+    if (P->s + 1 >= P->e) { P->err = REG_EESCAPE; return 0; }
     P->s += 2;
     if (!P->ext && d == '(') goto group;
     if (d >= '1' && d <= '9') {
@@ -238,7 +237,7 @@ static node *atom(parser *P, int depth, int *anchor) {
       if (!n || !s) return 0;
       n->set = s;
       int w = d == 'w' || d == 'W';
-      for (int i = 1; i < (P->u8 ? 128 : 256); i++) {
+      for (int i = 0; i < (P->u8 ? 128 : 256); i++) {
         int in = w ? (isalnum(i) || i == '_') : isspace(i) != 0;
         if (in == (d == 'w' || d == 's')) setb(s, i); }
       if (P->u8) s->cls = 1u << __ctname(w ? "alnum" : "space", 5), s->neg = d == 'W' || d == 'S';
@@ -264,7 +263,8 @@ static node *atom(parser *P, int depth, int *anchor) {
     n = mk(P, N_SET); rset *s = mkset(P);
     if (!n || !s) return 0;
     n->set = s;
-    for (int i = 1; i < (P->u8 ? 128 : 256); i++) if (!(P->nl && i == '\n')) setb(s, i);
+    /* a nul only as the gnu tools' . takes it, not glibc's regcomp */
+    for (int i = !P->grep; i < (P->u8 ? 128 : 256); i++) if (!(P->nl && i == '\n')) setb(s, i);
     s->neg = P->u8;
     return n; }
   if (c == '[') return bracket(P);
@@ -287,13 +287,13 @@ static node *cat(parser *P, int depth) {
   while (!P->err) {
     char const *s = P->s;
     int c = (unsigned char) *s;
-    if (!c) break;
+    if (s >= P->e) break;
     if (P->ext ? c == '|' : (c == '\\' && s[1] == '|')) break;
     if (P->ext ? (c == ')' && depth) : (c == '\\' && s[1] == ')')) break;
     node *a;
     int anchor = 0;
     if (c == '^' && (P->ext || begin)) { P->s++; a = mk(P, N_BOL); anchor = 1; if (a) a->n = !begin; }
-    else if (c == '$' && (P->ext || !s[1] || (s[1] == '\\' && (s[2] == ')' || s[2] == '|')))) {
+    else if (c == '$' && (P->ext || s + 1 >= P->e || (s[1] == '\\' && (s[2] == ')' || s[2] == '|')))) {
       P->s++; a = mk(P, N_EOL); anchor = 1; }
     else if (P->ext && start && skip(P, depth)) continue;
     else if (P->ext && (c == '*' || c == '+' || c == '?' || c == '{') && start && !P->grep) {
@@ -348,7 +348,7 @@ static node *alt(parser *P, int depth) {
     a = two(P, N_ALT, a, cat(P, depth));
     all |= P->closed; }
   P->closed = all;
-  if (!P->err && !depth && *P->s) P->err = P->ext ? REG_ERPAREN : REG_EPAREN;
+  if (!P->err && !depth && P->s < P->e) P->err = P->ext ? REG_ERPAREN : REG_EPAREN;
   return a; }
 
 typedef struct { ins *p; int np, cp, nregs, err, deep; } emitter;
@@ -478,7 +478,8 @@ static void firsts(prog *g) {
 
 int regcomp(regex_t *re, char const *pat, int flags) {
   parser P = {0};
-  P.s = pat; P.ext = flags & REG_EXTENDED; P.icase = flags & REG_ICASE; P.nl = flags & REG_NEWLINE; P.grep = flags & REG_GREP;
+  P.s = pat; P.e = flags & REG_PEND ? re->re_endp : pat + strlen(pat);
+  P.ext = flags & REG_EXTENDED; P.icase = flags & REG_ICASE; P.nl = flags & REG_NEWLINE; P.grep = flags & REG_GREP;
   P.u8 = __love_utf8 || flags & REG_UTF8;
   re->re_prog = 0; re->re_nsub = 0; re->re_size = 0;
   node *root = alt(&P, 0);

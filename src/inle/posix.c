@@ -1053,16 +1053,22 @@ LvmWord2(fnmatch)
 // (regcomp p fl) -> (b n) | -e. moonlibc's program holds no pointer, so b copies it; another
 // libc's b is fl and p, compiled again at each regexec
 static love_inline struct g *host_regcomp(struct g *g) {
- char const *p = str_c(g->sp[0]);
- word f = g->sp[1];
- if (!p || !charmp(f) || getcharm(f) & ~255) return g->sp[0] = badarg(g), g;
+ word p = g->sp[0], f = g->sp[1];
+#ifdef REG_UTF8
+ int pend = REG_PEND;   // a nul in p is a literal
+ if (!strp(p) || !charmp(f) || getcharm(f) & ~255) return g->sp[0] = badarg(g), g;
+ regex_t re = {.re_endp = txt(p) + len(p)};
+#else
+ int pend = 0;
+ if (!cstrp(p) || !charmp(f) || getcharm(f) & ~255) return g->sp[0] = badarg(g), g;
  regex_t re;
- int rc = regcomp(&re, p, (int) getcharm(f));
+#endif
+ int rc = regcomp(&re, txt(p), (int) getcharm(f) | pend);
  if (rc) return g->sp[0] = putcharm(-rc), g;
 #ifdef REG_UTF8
  uintptr_t z = re.re_size;
 #else
- uintptr_t z = strlen(p) + 1;
+ uintptr_t z = len(p) + 1;
 #endif
  if (ok(g = have(g, str_width(z) + 2 * Width(struct chain)))) {
   struct str *b = ini_str((struct str*) bump(g, str_width(z)), z);
