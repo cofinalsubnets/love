@@ -674,6 +674,23 @@ case $tgt in i386|rv64|rv32|t32a|mips)
     gate_partly "  (tls: no ${tcc%% *} to read mooncc's thread-locals)"
   fi ;;
 esac
+# another compiler's -fPIC object: a got load of what the program defines is relaxed to its address
+case $tgt in rv64|rv32)
+  if have clang; then
+    case $tgt in rv64) gtc="--target=riscv64-linux-gnu -march=rv64gc" gpie="-pie" ;; *) gtc="--target=riscv32-linux-gnu -march=rv32imac -mabi=ilp32" gpie= ;; esac
+    for o in -O0 -O2; do for rx in -mrelax -mno-relax; do
+      clang $gtc $o $rx -w -ffreestanding -fPIC -c -o "$d/addr.o" test/cc/got/addr.c 2> "$d/addr.log" || { cat "$d/addr.log" >&2; fail "got: clang $o could not build addr.c"; }
+      for pie in "" $gpie; do
+        moonrun -t $tgt -os linux $pie -o "$d/addr" test/cc/got/addrmain.c "$d/addr.o" > "$d/addr.log" 2>&1 || { cat "$d/addr.log" >&2; fail "got: clang $o $rx's -fPIC object did not link $pie"; }
+        qemu-riscv${tgt#rv} "$d/addr"; a=$?
+        [ $a -eq 42 ] || fail "got: clang $o $rx's -fPIC object reaches the wrong place, linked $pie (got $a want 42)"
+      done
+    done; done
+    echo "got: clang's -fPIC object reads every global where the link lays it"
+  else
+    gate_partly "  (got: no clang to lay an -fPIC object)"
+  fi ;;
+esac
 if [ $tgt = i386 ]; then
   # abi386/host.c by mooncc linked with gcc's peer.c, each calling the other, -mregparm 0..3
   for rp in 0 1 2 3; do

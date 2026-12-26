@@ -202,7 +202,7 @@
             ; call_plt spans the auipc pair
             ; ..gas's auipc pair, its lo naming the auipc's label; branches; and a - b's ADD then SUB
             243 (ld-cls '((1 4 abs32) (2 8 abs) (57 4 pc32) (17 4 j21) (19 8 pcrel) (26 4 hi20) (27 4 lo12i) (28 4 lo12s)
-                          (16 4 b13) (44 2 cb) (45 2 cj) (23 4 phi20) (24 4 plo12i) (25 4 plo12s)
+                          (16 4 b13) (44 2 cb) (45 2 cj) (20 4 phi20) (23 4 phi20) (24 4 plo12i) (25 4 plo12s)
                           (33 1 add) (34 2 add) (35 4 add) (36 8 add) (37 1 sub) (38 2 sub) (39 4 sub) (40 8 sub)
                           ; an unwind table's: S+A laid whole, then less the SUB's
                           (53 1 set6) (52 1 sub6) (54 1 set) (55 2 set) (56 4 set)
@@ -1105,7 +1105,17 @@
                                 (ok && op = 255 && md = 21) [103 232]
                                 (ok && op = 255 && md = 37) [233 (byte (ld-u32 (gv + 1)))]
                                 (scare 'link-got <sy))))
-                    gk (two? dx || two? da || charm? gs && (gp || k == 'adrp21 && ad = 0))
+                    wu (sy 1 = 2 && sy 3 = 0 && atom? (glo <sy))
+                    ; riscv's got auipc: of an import the slot's; else the symbol's own, its load by the
+                    ; label an addi, and a weak undefined's a lui of zero, which no load bias moves
+                    rg (rv && kind = 20)
+                    _ (rg && ad != 0 ? (scare 'link-got <sy))
+                    _ (rg && !(charm? gs) ? (pin his ['got (base + ro)] <sy))
+                    ru (? (rg && wu) (le32 (rle32 s (off0 + ro) & 3968 | 55)))
+                    rl (? (rv && (kind = 24 || kind = 25) && string? (peep his ['got sv] ()))
+                          (: wd (rle32 s (off0 + ro))
+                             (kind = 24 && elem (wd & 28799) '(8195 12291) ? (le32 (wd & 4294938496 | 19)) (scare 'link-got (his ['got sv])))))
+                    gk (two? dx || two? da || charm? gs && (gp || rg || k == 'adrp21 && ad = 0))
                     ; the tombstone: every bit of the field, but -2 where -1 selects a base
                     tv ((w = 8 ? (ld-u64 -1) 4294967295) - (elem <se [".debug_ranges" ".debug_loc"] ? 1 0))
                     ; a pcrel lo reads its auipc's value: the target that lays it there
@@ -1116,11 +1126,10 @@
                     ; a uleb128's SUB takes the SET's S+A, kept by its place
                     sg (k == 'subu ? (peep his (base + ro) () @ h (charm? h ? (h - tg) (scare 'link-unsorted (peep ob 'id 0)))) tg)
                     _ (k == 'setu ? (pin his (base + ro) tg) 0)
-                    _ (rv && kind = 23 ? (pin his (base + ro) (s64 (ld-u64 (sa - (base + ro))))) 0)
+                    _ (rv && (kind = 23 || rg) ? (pin his (base + ro) (two? ru ? 0 (s64 (ld-u64 (tg - (base + ro)))))) 0)
                     ; -pie: record each abs64 site for the startup relocator to add the base.
                     ; -shared: record (site import value) for the loader, an import's addend or
                     ; the link-time value; a weak undefined stays zero.
-                    wu (sy 1 = 2 && sy 3 = 0 && atom? (glo <sy))
                     _ (? (relbox && abs64? && dyn = 1)
                           (wu ? 0 (pin relbox 0 ([(base + ro) ix (ix ? ad sa)] . relbox 0)))
                          (relbox && abs64?) (pin relbox 0 (base + ro . relbox 0))
@@ -1136,6 +1145,7 @@
                     _ (ro + w <= sz ? 0 (scare 'link-oob (peep ob 'id 0)))
                     bs (? (two? ax) ax
                           (two? da) da
+                          (two? ru) ru
                           (k == 'tpoff) (le64 (ld-u64 (sa - tp)))
                           (k == 'dtpoff) (le64 (ld-u64 (sa - <(glo " tl0"))))
                           (k == 'dtpw) (le32 (ld-u32 (sa - <(glo " tl0"))))
@@ -1150,7 +1160,7 @@
                            (: v (s64 (ld-u64 ((k == 'gottpoff ? sv sa) - tp)))
                               (fits32 v ? 0 (scare 'link-range <sy),
                                le32 (ld-u32 v)))
-                          (: r (ld-fix be row (sub? ? <acc (map (i \ s (off0 + ro + i)) ^w)) sg (base + ro))
+                          (: r (ld-fix be row (? sub? <acc (two? rl) rl (map (i \ s (off0 + ro + i)) ^w)) sg (base + ro))
                              (two? r ? r (scare 'link-range [<sy (ld-hex (base + ro)) (ld-hex sg)]))))
                     g3 (? (two? gx) gx (two? dx) dx px)
                     (? sub? (go pos >es (bs . >acc))

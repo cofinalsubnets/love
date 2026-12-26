@@ -2608,6 +2608,36 @@ if command -v qemu-riscv64 > /dev/null && [ -e /usr/riscv64-linux-gnu/lib/ld-lin
   [ $a -eq 42 ] || fail "an rv64 -shared object dlopened: plt import, abs64 import, relative (got $a want 42)"
   printf '#include <string.h>\nint main(void){unsigned long (*q)(char const *) = strlen; return (int) q("ab");}\n' > "$ho/.dynaddr.c"
   moonrun -t rv64 -dynamic-linker $rl -o /dev/null "$ho/.dynaddr.c" -l:libc.so.6 2>&1 | grep -q "link-import-addr" || fail "an rv64 import's address was not refused"
+  # gcc's -fPIC objects: an address through the got, the loader's slot for an import, the link's own else
+  if command -v riscv64-linux-gnu-gcc > /dev/null; then
+    rvrun() { env -i A=1 qemu-riscv64 -L /usr/riscv64-linux-gnu "$1"; a=$?; [ $a -eq 42 ] || fail "rv64 got: $2 (got $a want 42)"; }
+    cat > "$ho/.rvenv.c" <<'EOF'
+extern char **environ; unsigned long strlen(const char *); extern int nope __attribute__((weak));
+int main(void) { unsigned long (*volatile q)(const char *) = strlen; int *volatile z = &nope;
+  return z ? 1 : !environ || !environ[0] || environ[1] ? 2 : q("abcd") == 4 && q == strlen ? 42 : 3; }
+EOF
+    for o in 0 2; do
+      riscv64-linux-gnu-gcc -O$o -fPIC -c -o "$ho/.rvaddr.o" test/cc/got/addr.c || fail "rv64 got: gcc -O$o could not build addr.c"
+      for pie in "" -pie; do
+        moonrun -t rv64 $pie -o "$ho/.rvaddr" test/cc/got/addrmain.c "$ho/.rvaddr.o" > "$ho/.got.log" 2>&1 || { cat "$ho/.got.log" >&2; fail "rv64 got: gcc -O$o's object did not link $pie"; }
+        rvrun "$ho/.rvaddr" "gcc -O$o's object, linked $pie"
+      done
+      moonrun -t rv64 -shared -o "$ho/librvaddr.so" "$ho/.rvaddr.o" > "$ho/.got.log" 2>&1 || { cat "$ho/.got.log" >&2; fail "rv64 got: gcc -O$o's object did not link -shared"; }
+      riscv64-linux-gnu-gcc -w -fPIC -o "$ho/.rvaddrm" test/cc/got/addrmain.c "$ho/librvaddr.so" -Wl,-rpath,"$PWD/$ho" || fail "rv64 got: gcc could not link our library"
+      rvrun "$ho/.rvaddrm" "gcc -O$o's object in our -shared library"
+      riscv64-linux-gnu-gcc -O$o -fno-builtin -fPIC -c -o "$ho/.rvenv.o" "$ho/.rvenv.c" || fail "rv64 got: gcc -O$o could not build rvenv.c"
+      moonrun -t rv64 -dynamic-linker $rl -o "$ho/.rvenv" "$ho/.rvenv.o" -l:libc.so.6 > "$ho/.got.log" 2>&1 || { cat "$ho/.got.log" >&2; fail "rv64 got: gcc -O$o's program did not link -dynamic-linker"; }
+      rvrun "$ho/.rvenv" "gcc -O$o's program under ld.so"
+    done
+    # what is no load of the slot refuses
+    for ins in "v|sd a1,%pcrel_lo(1b)(a0)" "v|addi a0,a0,%pcrel_lo(1b)" "v+8|ld a0,%pcrel_lo(1b)(a0)"; do
+      printf '%s\n' '.globl main, v' main: "1: auipc a0,%got_pcrel_hi(${ins%%|*})" "${ins#*|}" .data v: '.quad 1, 2' > "$ho/.rvref.s"
+      riscv64-linux-gnu-gcc -c -o "$ho/.rvref.o" "$ho/.rvref.s" || fail "rv64 got: the refusal's object"
+      moonrun -t rv64 -o /dev/null "$ho/.rvref.o" 2>&1 | grep -q 'link-got "v"' || fail "rv64 got: '$ins' was not refused"
+    done
+  else
+    gate_partly "  (gcc's -fPIC objects on rv64 skipped: no riscv64-linux-gnu-gcc)"
+  fi
 else
   gate_partly "  (-dynamic-linker and -shared on rv64 skipped: no qemu-riscv64 or /usr/riscv64-linux-gnu)"
 fi
