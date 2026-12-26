@@ -890,7 +890,7 @@
    (funextsec nat (lam n nat) (lam n (add n 0)) (lam n n) natplusr0)))
 
 ; the girard canary: under type-in-type, but_seriously_the_world_explodes : empty checks.
-; it runs with universes off; with them on, wfs_wf_t is refused (the laws past hear)
+; it runs with universes off; with them on, the_world_explodes is refused (test/uulevel.l)
 (: canary-univ (univ 0))
 ; formers and the nat_rect tower stay transparent (descent's type must compute); proofs Qed
 (test
@@ -2227,26 +2227,21 @@
  ('rejected = rejects (z \ defn uu-skip-badp (total2 x nat bool) (tpair 0 7)))
  ('accepted = rejects (z \ defn uu-good (paths nat 2 2) (idpath 2))))
 
-; universes: a type holds only smaller ones, so the canary's wfs within itself is refused
+; universes: a type holds only smaller ones
 (: univ-was (univ 1))
 (test
- (defn uwfs (pi Flse UU UU) (lam Flse (total2 T UU (wf Flse T))))
- ('rejected = rejects (z \ defn uwfs_t (pi Flse UU (uwfs Flse)) (lam Flse (tpair (uwfs Flse) (wfs_wf Flse)))))
  ('rejected = rejects (z \ defn uu-uu0 (UU 0) (UU 0)))
  ('accepted = rejects (z \ defn uu-uu01 (UU 1) (UU 0)))
  ; a cite takes fresh levels: uidf applies at its own type, a level up
  (defn uidf (pi T UU x T T) (lam T x x))
  ('accepted = rejects (z \ defn uidf-self (pi T UU x T T) (uidf (pi T UU x T T) uidf))))
 (univ univ-was)
-; a vc's levels go once it is checked, and what a path through them implied stays
-(: ufresh (uu 'ufresh) ule (uu 'ule) ucommit (uu 'ucommit) ucompact (uu 'ucompact)
-   ureset (uu 'ureset) ulive (uu 'ulive))
+; levels: a definition's constraints are its own graph, the least levels none under zero
+(: ufresh (uu 'ufresh) ule (uu 'ule) ucommit (uu 'ucommit) ureset (uu 'ureset))
 (test
- (: n (ulive 0) _ (defvc uu-lv-vc (pi T UU (pi x T T)) (lam T (lam x x))) (n = ulive 0))
- (: _ (ureset 'uu-lv-ab) a (ufresh 0) b (ufresh 0) _ (ucommit 'uu-lv-ab)
-    _ (ureset 'uu-lv-d) d (ufresh 0) _ (ule a d) _ (ule ['lv (d 1) 1] b) _ (ucompact () (ucommit 'uu-lv-d))
-    ('accepted = rejects (z \ (ureset 'uu-lv-ok, ule a b, ucommit 'uu-lv-ok))
-     && 'rejected = rejects (z \ (ureset 'uu-lv-no, ule b a, ucommit 'uu-lv-no)))))
+ (: a (ufresh 0) ('rejected = rejects (z \ (ureset 'uu-lv-old, ule a 1, ucommit 'uu-lv-old))))
+ ('accepted = rejects (z \ (ureset 'uu-lv-ok, ufresh 0 @ a (ufresh 0 @ b (ule ['lv (a 1) 1] b, ule b 1, ucommit 'uu-lv-ok)))))
+ ('rejected = rejects (z \ (ureset 'uu-lv-no, ufresh 0 @ a (ufresh 0 @ b (ule ['lv (a 1) 1] b, ule b 0, ucommit 'uu-lv-no))))))
 ; --- conv in pairs: a mixed-up env or de bruijn level would accept a bad proof
 ; --- silently. each negative needs its accepted twin ---
 (test
